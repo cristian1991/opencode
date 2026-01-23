@@ -1,9 +1,10 @@
-import { Component, createMemo, type JSX } from "solid-js"
+import { Component, createMemo, Show, type JSX } from "solid-js"
 import { Select } from "@opencode-ai/ui/select"
 import { Switch } from "@opencode-ai/ui/switch"
 import { useTheme, type ColorScheme } from "@opencode-ai/ui/theme"
 import { useLanguage } from "@/context/language"
 import { useSettings, monoFontFamily } from "@/context/settings"
+import { usePlatform } from "@/context/platform"
 import { playSound, SOUND_OPTIONS } from "@/utils/sound"
 import { Link } from "./link"
 
@@ -11,6 +12,7 @@ export const SettingsGeneral: Component = () => {
   const theme = useTheme()
   const language = useLanguage()
   const settings = useSettings()
+  const platform = usePlatform()
 
   const themeOptions = createMemo(() =>
     Object.entries(theme.themes()).map(([id, def]) => ({ id, name: def.name ?? id })),
@@ -282,28 +284,30 @@ export const SettingsGeneral: Component = () => {
           </div>
         </div>
 
-        {/* File Editor Section */}
-        <div class="flex flex-col gap-1">
-          <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
+        {/* File Editor Section - only shown when file system is supported */}
+        <Show when={platform.readFile}>
+          <div class="flex flex-col gap-1">
+            <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
 
-          <div class="bg-surface-raised-base px-4 rounded-lg">
-            <SettingsRow
-              title={language.t("settings.general.editor.pollInterval.title")}
-              description={language.t("settings.general.editor.pollInterval.description")}
-            >
-              <Select
-                options={pollIntervalOptionsList}
-                current={pollIntervalOptions.find((o) => o.value === settings.editor.pollInterval())}
-                value={(o) => String(o.value)}
-                label={(o) => language.t(o.label)}
-                onSelect={(option) => option && settings.editor.setPollInterval(option.value)}
-                variant="secondary"
-                size="small"
-                triggerVariant="settings"
-              />
-            </SettingsRow>
+            <div class="bg-surface-raised-base px-4 rounded-lg">
+              <SettingsRow
+                title={language.t("settings.general.editor.pollInterval.title")}
+                description={language.t("settings.general.editor.pollInterval.description")}
+              >
+                <Select
+                  options={pollIntervalOptionsList}
+                  current={pollIntervalOptions.find((o) => o.value === settings.editor.pollInterval())}
+                  value={(o) => String(o.value)}
+                  label={(o) => language.t(o.label)}
+                  onSelect={(option) => option && settings.editor.setPollInterval(option.value)}
+                  variant="secondary"
+                  size="small"
+                  triggerVariant="settings"
+                />
+              </SettingsRow>
+            </div>
           </div>
-        </div>
+        </Show>
       </div>
     </div>
   )

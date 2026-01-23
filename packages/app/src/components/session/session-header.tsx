@@ -49,6 +49,8 @@ export function SessionHeader() {
   const currentSession = createMemo(() => sync.data.session.find((s) => s.id === params.id))
   const shareEnabled = createMemo(() => sync.data.config.share !== "disabled")
   const editorCtx = useEditor()
+  // Editor is only effectively visible when file system is supported
+  const editorEffectivelyVisible = createMemo(() => editorCtx.panelVisible() && !!platform.readFile)
   const showShare = createMemo(() => shareEnabled() && !!currentSession())
   const showReview = createMemo(() => !!currentSession())
   const sessionKey = createMemo(() => `${params.dir}${params.id ? "/" + params.id : ""}`)
@@ -197,7 +199,7 @@ export function SessionHeader() {
                           <Icon
                             size="small"
                             name={
-                              editorCtx.panelVisible()
+                              editorEffectivelyVisible()
                                 ? layout.sidebar.opened()
                                   ? "layout-center-full"
                                   : "layout-center-left-full"
@@ -215,7 +217,7 @@ export function SessionHeader() {
                           <Icon
                             size="small"
                             name={
-                              editorCtx.panelVisible()
+                              editorEffectivelyVisible()
                                 ? layout.sidebar.opened()
                                   ? "layout-center"
                                   : "layout-center-left"
@@ -249,10 +251,10 @@ export function SessionHeader() {
                           size="small"
                           name={
                             view().reviewPanel.opened()
-                              ? editorCtx.panelVisible()
+                              ? editorEffectivelyVisible()
                                 ? "layout-top-right-full"
                                 : "layout-right-full"
-                              : editorCtx.panelVisible()
+                              : editorEffectivelyVisible()
                                 ? "layout-top-right"
                                 : "layout-right"
                           }
@@ -260,17 +262,17 @@ export function SessionHeader() {
                         />
                         <Icon
                           size="small"
-                          name={editorCtx.panelVisible() ? "layout-top-right-partial" : "layout-right-partial"}
+                          name={editorEffectivelyVisible() ? "layout-top-right-partial" : "layout-right-partial"}
                           class="hidden group-hover/review-toggle:inline-block"
                         />
                         <Icon
                           size="small"
                           name={
                             view().reviewPanel.opened()
-                              ? editorCtx.panelVisible()
+                              ? editorEffectivelyVisible()
                                 ? "layout-top-right"
                                 : "layout-right"
-                              : editorCtx.panelVisible()
+                              : editorEffectivelyVisible()
                                 ? "layout-top-right-full"
                                 : "layout-right-full"
                           }

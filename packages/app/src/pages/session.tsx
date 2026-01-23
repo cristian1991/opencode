@@ -1433,16 +1433,16 @@ export default function Page() {
         <div
           classList={{
             "@container relative shrink-0 flex flex-col min-h-0 h-full bg-background-stronger": true,
-            "flex-1 md:flex-none py-6 md:py-3": !editorCtx.panelVisible(),
-            "flex-1 py-3": editorCtx.panelVisible(),
+            "flex-1 md:flex-none py-6 md:py-3": !editorCtx.panelVisible() || !platform.readFile,
+            "flex-1 py-3": editorCtx.panelVisible() && !!platform.readFile,
           }}
           style={{
-            width: isDesktop() && showTabs() && !editorCtx.panelVisible() ? `${layout.session.width()}px` : "100%",
+            width: isDesktop() && showTabs() && (!editorCtx.panelVisible() || !platform.readFile) ? `${layout.session.width()}px` : "100%",
             "--prompt-height": store.promptHeight ? `${store.promptHeight}px` : undefined,
           }}
         >
-          {/* Inline review panel - shown when editor panel is visible */}
-          <Show when={editorCtx.panelVisible() && showTabs() && isDesktop()}>
+          {/* Inline review panel - shown when editor panel is visible (desktop only, with file system support) */}
+          <Show when={editorCtx.panelVisible() && platform.readFile && showTabs() && isDesktop()}>
             <div 
               class="relative shrink-0 border-b border-border-base"
               style={{ height: `${inlineReviewHeight()}px` }}
@@ -1726,7 +1726,7 @@ export default function Page() {
             </div>
           </div>
 
-          <Show when={isDesktop() && showTabs() && !editorCtx.panelVisible()}>
+          <Show when={isDesktop() && showTabs() && (!editorCtx.panelVisible() || !platform.readFile)}>
             <ResizeHandle
               direction="horizontal"
               size={layout.session.width()}
@@ -1737,8 +1737,8 @@ export default function Page() {
           </Show>
         </div>
 
-        {/* Desktop tabs panel (Review + Context + Files) - hidden on mobile and when editor panel is visible */}
-        <Show when={isDesktop() && showTabs() && !editorCtx.panelVisible()}>
+        {/* Desktop tabs panel (Review + Context + Files) - hidden on mobile and when editor panel is visible (with file system support) */}
+        <Show when={isDesktop() && showTabs() && (!editorCtx.panelVisible() || !platform.readFile)}>
           <aside
             id="review-panel"
             aria-label={language.t("session.panel.reviewAndFiles")}

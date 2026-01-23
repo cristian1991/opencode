@@ -2433,21 +2433,23 @@ export default function Layout(props: ParentProps) {
                     when={layout.sidebar.workspaces(p.worktree)()}
                     fallback={
                       <>
-                        <div class="relative flex flex-col" style={{ height: `${explorerHeight()}px` }}>
-                          <ExplorerPanel
-                            projectDir={p.worktree}
-                            onFileOpen={(path) => editor.setFilePath(path)}
-                            class="flex-1 min-h-0 overflow-y-auto px-3"
-                          />
-                          <ResizeHandle
-                            direction="vertical"
-                            edge="end"
-                            size={explorerHeight()}
-                            min={100}
-                            max={400}
-                            onResize={setExplorerHeight}
-                          />
-                        </div>
+                        <Show when={platform.readDirectory}>
+                          <div class="relative flex flex-col" style={{ height: `${explorerHeight()}px` }}>
+                            <ExplorerPanel
+                              projectDir={p.worktree}
+                              onFileOpen={(path) => editorCtx.openFile(path)}
+                              class="flex-1 min-h-0 overflow-y-auto px-3"
+                            />
+                            <ResizeHandle
+                              direction="vertical"
+                              edge="end"
+                              size={explorerHeight()}
+                              min={100}
+                              max={400}
+                              onResize={setExplorerHeight}
+                            />
+                          </div>
+                        </Show>
                         <div class="py-4 px-3">
                           <TooltipKeybind
                             title={language.t("command.session.new")}
@@ -2474,22 +2476,24 @@ export default function Layout(props: ParentProps) {
                     }
                   >
                     <>
-                      <div class="relative flex flex-col" style={{ height: `${explorerHeight()}px` }}>
-                        <div class="px-3 py-2 text-13-semibold text-text-strong shrink-0">Explorer</div>
-                        <ExplorerPanel
-                          projectDir={p.worktree}
-                          onFileOpen={(path) => editor.setFilePath(path)}
-                          class="flex-1 min-h-0 overflow-y-auto px-3"
-                        />
-                        <ResizeHandle
-                          direction="vertical"
-                          edge="end"
-                          size={explorerHeight()}
-                          min={100}
-                          max={400}
-                          onResize={setExplorerHeight}
-                        />
-                      </div>
+                      <Show when={platform.readDirectory}>
+                        <div class="relative flex flex-col" style={{ height: `${explorerHeight()}px` }}>
+                          <div class="px-3 py-2 text-13-semibold text-text-strong shrink-0">Explorer</div>
+                          <ExplorerPanel
+                            projectDir={p.worktree}
+                            onFileOpen={(path) => editorCtx.openFile(path)}
+                            class="flex-1 min-h-0 overflow-y-auto px-3"
+                          />
+                          <ResizeHandle
+                            direction="vertical"
+                            edge="end"
+                            size={explorerHeight()}
+                            min={100}
+                            max={400}
+                            onResize={setExplorerHeight}
+                          />
+                        </div>
+                      </Show>
                       <div class="py-4 px-3">
                         <TooltipKeybind
                           title={language.t("workspace.new")}
@@ -2618,8 +2622,12 @@ export default function Layout(props: ParentProps) {
           }}
         >
           <Show when={!autoselecting()} fallback={<div class="size-full" />}>
-            <Show when={editorCtx.panelVisible()}>
-              <div id="editor-panel" class="relative h-full flex-shrink-0 border-r border-border-weak-base" style={{ width: `${editorPanelWidth()}px` }}>
+            <Show when={platform.readFile && editorCtx.panelVisible()}>
+              <div
+                id="editor-panel"
+                class="relative h-full flex-shrink-0 border-r border-border-weak-base"
+                style={{ width: `${editorPanelWidth()}px` }}
+              >
                 <Show
                   when={editorCtx.filePath()}
                   fallback={
@@ -2641,9 +2649,7 @@ export default function Layout(props: ParentProps) {
                 />
               </div>
             </Show>
-            <div class="h-full flex-1 min-w-0">
-              {props.children}
-            </div>
+            <div class="h-full flex-1 min-w-0">{props.children}</div>
           </Show>
         </main>
       </div>

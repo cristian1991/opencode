@@ -10,6 +10,7 @@ export type EditorState = {
   toggle: () => void
   show: () => void
   hide: () => void
+  openFile: (path: string) => void
 }
 
 export const { use: useEditor, provider: EditorProvider } = createSimpleContext({
@@ -22,6 +23,10 @@ export const { use: useEditor, provider: EditorProvider } = createSimpleContext(
     const toggle = () => setPanelVisible((v) => !v)
     const show = () => setPanelVisible(true)
     const hide = () => setPanelVisible(false)
-    return { filePath, setFilePath, isOpen, panelVisible, close, toggle, show, hide }
+    const openFile = (path: string) => {
+      setFilePath(path)
+      setPanelVisible(true)
+    }
+    return { filePath, setFilePath, isOpen, panelVisible, close, toggle, show, hide, openFile }
   },
 })

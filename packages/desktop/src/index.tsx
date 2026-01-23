@@ -320,6 +320,22 @@ const createPlatform = (password: Accessor<string | null>): Platform => ({
   parseMarkdown: async (markdown: string) => {
     return invoke<string>("parse_markdown_command", { markdown })
   },
+
+  getProjectRoot: async () => {
+    return invoke<string>("get_project_root")
+  },
+
+  readDirectory: async (path: string) => {
+    return invoke("read_directory", { path })
+  },
+
+  readFile: async (path: string) => {
+    return invoke<string>("read_file", { path })
+  },
+
+  writeFile: async (path: string, contents: string) => {
+    return invoke("write_file", { path, contents })
+  },
 })
 
 createMenu()

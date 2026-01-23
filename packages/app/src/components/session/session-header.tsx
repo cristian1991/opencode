@@ -5,6 +5,7 @@ import { useParams } from "@solidjs/router"
 import { useLayout } from "@/context/layout"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
+import { useEditor } from "@/context/editor"
 // import { useServer } from "@/context/server"
 // import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { usePlatform } from "@/context/platform"
@@ -47,10 +48,11 @@ export function SessionHeader() {
 
   const currentSession = createMemo(() => sync.data.session.find((s) => s.id === params.id))
   const shareEnabled = createMemo(() => sync.data.config.share !== "disabled")
+  const editorCtx = useEditor()
   const showShare = createMemo(() => shareEnabled() && !!currentSession())
   const showReview = createMemo(() => !!currentSession())
   const sessionKey = createMemo(() => `${params.dir}${params.id ? "/" + params.id : ""}`)
-  const view = createMemo(() => layout.view(sessionKey))
+  const view = createMemo(() => layout.view(sessionKey()))
 
   const [state, setState] = createStore({
     share: false,
@@ -179,6 +181,43 @@ export function SessionHeader() {
               <div class="flex items-center gap-1">
                 <div class="hidden md:block shrink-0">
                   <TooltipKeybind
+                    title={language.t("command.editor.toggle")}
+                    keybind={command.keybind("editor.toggle")}
+                  >
+                    <Button
+                      variant="ghost"
+                      class="group/editor-toggle size-6 p-0"
+                      onClick={() => editorCtx.toggle()}
+                      aria-label={language.t("command.editor.toggle")}
+                      aria-expanded={editorCtx.panelVisible()}
+                      aria-controls="editor-panel"
+                    >
+                      <div class="relative flex items-center justify-center size-4 [&>*]:absolute [&>*]:inset-0">
+                        <Icon
+                          size="small"
+                          name={editorCtx.panelVisible() 
+                            ? (layout.sidebar.opened() ? "layout-center-full" : "layout-center-left-full")
+                            : (layout.sidebar.opened() ? "layout-center" : "layout-center-left")}
+                          class="group-hover/editor-toggle:hidden"
+                        />
+                        <Icon
+                          size="small"
+                          name={layout.sidebar.opened() ? "layout-center-partial" : "layout-center-left-partial"}
+                          class="hidden group-hover/editor-toggle:inline-block"
+                        />
+                        <Icon
+                          size="small"
+                          name={editorCtx.panelVisible() 
+                            ? (layout.sidebar.opened() ? "layout-center" : "layout-center-left")
+                            : (layout.sidebar.opened() ? "layout-center-full" : "layout-center-left-full")}
+                          class="hidden group-active/editor-toggle:inline-block"
+                        />
+                      </div>
+                    </Button>
+                  </TooltipKeybind>
+                </div>
+                <div class="hidden md:block shrink-0">
+                  <TooltipKeybind
                     title={language.t("command.review.toggle")}
                     keybind={command.keybind("review.toggle")}
                   >
@@ -194,17 +233,21 @@ export function SessionHeader() {
                       <div class="relative flex items-center justify-center size-4 [&>*]:absolute [&>*]:inset-0">
                         <Icon
                           size="small"
-                          name={view().reviewPanel.opened() ? "layout-right-full" : "layout-right"}
+                          name={view().reviewPanel.opened() 
+                            ? (editorCtx.panelVisible() ? "layout-top-right-full" : "layout-right-full")
+                            : (editorCtx.panelVisible() ? "layout-top-right" : "layout-right")}
                           class="group-hover/review-toggle:hidden"
                         />
                         <Icon
                           size="small"
-                          name="layout-right-partial"
+                          name={editorCtx.panelVisible() ? "layout-top-right-partial" : "layout-right-partial"}
                           class="hidden group-hover/review-toggle:inline-block"
                         />
                         <Icon
                           size="small"
-                          name={view().reviewPanel.opened() ? "layout-right" : "layout-right-full"}
+                          name={view().reviewPanel.opened() 
+                            ? (editorCtx.panelVisible() ? "layout-top-right" : "layout-right")
+                            : (editorCtx.panelVisible() ? "layout-top-right-full" : "layout-right-full")}
                           class="hidden group-active/review-toggle:inline-block"
                         />
                       </div>

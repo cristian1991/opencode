@@ -46,6 +46,15 @@ export const SettingsGeneral: Component = () => {
 
   const soundOptions = [...SOUND_OPTIONS]
 
+  const pollIntervalOptions = [
+    { value: 500, label: "settings.general.editor.pollInterval.option.500" },
+    { value: 1000, label: "settings.general.editor.pollInterval.option.1000" },
+    { value: 2000, label: "settings.general.editor.pollInterval.option.2000" },
+    { value: 5000, label: "settings.general.editor.pollInterval.option.5000" },
+    { value: 0, label: "settings.general.editor.pollInterval.option.0" },
+  ] as const
+  const pollIntervalOptionsList = [...pollIntervalOptions]
+
   return (
     <div class="flex flex-col h-full overflow-y-auto no-scrollbar" style={{ padding: "0 40px 40px 40px" }}>
       <div
@@ -265,6 +274,29 @@ export const SettingsGeneral: Component = () => {
                   settings.sounds.setErrors(option.id)
                   playSound(option.src)
                 }}
+                variant="secondary"
+                size="small"
+                triggerVariant="settings"
+              />
+            </SettingsRow>
+          </div>
+        </div>
+
+        {/* File Editor Section */}
+        <div class="flex flex-col gap-1">
+          <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
+
+          <div class="bg-surface-raised-base px-4 rounded-lg">
+            <SettingsRow
+              title={language.t("settings.general.editor.pollInterval.title")}
+              description={language.t("settings.general.editor.pollInterval.description")}
+            >
+              <Select
+                options={pollIntervalOptionsList}
+                current={pollIntervalOptions.find((o) => o.value === settings.editor.pollInterval())}
+                value={(o) => String(o.value)}
+                label={(o) => language.t(o.label)}
+                onSelect={(option) => option && settings.editor.setPollInterval(option.value)}
                 variant="secondary"
                 size="small"
                 triggerVariant="settings"

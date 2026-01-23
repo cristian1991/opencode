@@ -1,6 +1,12 @@
 import { createSimpleContext } from "@opencode-ai/ui/context"
 import { AsyncStorage, SyncStorage } from "@solid-primitives/storage"
 
+export type FileSystemEntry = {
+  name: string
+  path: string
+  isDirectory: boolean
+}
+
 export type Platform = {
   /** Platform discriminator */
   platform: "web" | "desktop"
@@ -49,6 +55,18 @@ export type Platform = {
 
   /** Parse markdown to HTML using native parser (desktop only, returns unprocessed code blocks) */
   parseMarkdown?(markdown: string): Promise<string>
+
+  /** Get project root directory (desktop only) */
+  getProjectRoot?(): Promise<string>
+
+  /** Read directory contents (desktop only) */
+  readDirectory?(path: string): Promise<FileSystemEntry[]>
+
+  /** Read file contents (desktop only) */
+  readFile?(path: string): Promise<string>
+
+  /** Write file contents (desktop only) */
+  writeFile?(path: string, contents: string): Promise<void>
 }
 
 export const { use: usePlatform, provider: PlatformProvider } = createSimpleContext({

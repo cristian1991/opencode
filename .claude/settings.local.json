@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git stash push:*)",
+      "Bash(bun run build:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run:*)",
+      "Bash(bun --version:*)",
+      "Bash(powershell.exe -Command \"bun --version\")",
+      "Bash(powershell.exe -Command \"Test-Path ''$env:USERPROFILE\\\\.bun\\\\bin\\\\bun.exe''\")",
+      "Bash(powershell.exe -Command \"Get-Command bun -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
+      "Bash(powershell.exe -Command \"if \\(Test-Path ''$env:LOCALAPPDATA\\\\bun\\\\bin\\\\bun.exe''\\) { Write-Output ''$env:LOCALAPPDATA\\\\bun\\\\bin\\\\bun.exe'' } elseif \\(Test-Path ''$env:USERPROFILE\\\\.bun\\\\bin\\\\bun.exe''\\) { Write-Output ''$env:USERPROFILE\\\\.bun\\\\bin\\\\bun.exe'' } elseif \\(Test-Path ''C:\\\\Program Files\\\\bun\\\\bin\\\\bun.exe''\\) { Write-Output ''C:\\\\Program Files\\\\bun\\\\bin\\\\bun.exe'' } else { Write-Output ''not found'' }\")",
+      "Bash(powershell.exe:*)",
+      "Bash(git stash:*)",
+      "Bash(git restore:*)",
+      "Bash(git checkout:*)"
+    ]
+  }
+}

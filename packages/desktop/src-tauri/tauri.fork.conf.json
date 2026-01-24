@@ -24,6 +24,8 @@
     "macOSPrivateApi": true
   },
   "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "dmg", "nsis", "app"],
     "createUpdaterArtifacts": true,
     "icon": [
       "icons/prod/32x32.png",

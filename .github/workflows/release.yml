@@ -57,6 +57,13 @@ jobs:
           cd packages/desktop/src-tauri
           jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
 
+      - name: Build CLI sidecar
+        run: |
+          cd packages/opencode
+          bun run build --single
+          mkdir -p ../desktop/src-tauri/sidecars
+          cp dist/opencode-linux-x64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-x86_64-unknown-linux-gnu
+
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0
         env:
@@ -119,6 +126,17 @@ jobs:
         run: |
           cd packages/desktop/src-tauri
           jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+
+      - name: Build CLI sidecar
+        run: |
+          cd packages/opencode
+          bun run build --single
+          mkdir -p ../desktop/src-tauri/sidecars
+          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
+            cp dist/opencode-darwin-arm64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-aarch64-apple-darwin
+          else
+            cp dist/opencode-darwin-x64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-x86_64-apple-darwin
+          fi
 
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0
@@ -188,6 +206,14 @@ jobs:
         run: |
           cd packages/desktop/src-tauri
           cat tauri.conf.json | jq '.version = "${{ steps.get-version.outputs.version }}"' > tmp.json && mv tmp.json tauri.conf.json
+
+      - name: Build CLI sidecar
+        shell: bash
+        run: |
+          cd packages/opencode
+          bun run build --single
+          mkdir -p ../desktop/src-tauri/sidecars
+          cp dist/opencode-windows-x64/bin/opencode.exe ../desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
 
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0

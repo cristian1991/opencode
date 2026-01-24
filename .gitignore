@@ -26,3 +26,8 @@ target
 opencode-dev
 logs/
 *.bun-build
+
+# Signing keys
+.env.signing
+.tauri-private.key
+.tauri-private.key.pub

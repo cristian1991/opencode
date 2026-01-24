@@ -1,0 +1,322 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g., 1.0.0)'
+        required: true
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './packages/desktop/src-tauri -> target'
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install JS dependencies
+        run: bun install
+
+      - name: Copy fork config
+        run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
+
+      - name: Get version
+        id: get-version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update version in tauri.conf.json and package.json
+        run: |
+          cd packages/desktop/src-tauri
+          jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+          cd ..
+          jq '.version = "${{ steps.get-version.outputs.version }}"' package.json > tmp.json && mv tmp.json package.json
+
+      - name: Build CLI sidecar
+        run: |
+          cd packages/opencode
+          # Build synchronously and wait for completion
+          node -e "const { execSync } = require('child_process'); execSync('bun run build --single', { stdio: 'inherit' });"
+          echo "Build completed, verifying binary..."
+          ls -la dist/opencode-linux-x64/bin/
+          if [ ! -f "dist/opencode-linux-x64/bin/opencode" ]; then
+            echo "ERROR: Binary not found!"
+            exit 1
+          fi
+          mkdir -p ../desktop/src-tauri/sidecars
+          cp dist/opencode-linux-x64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-x86_64-unknown-linux-gnu
+          ls -la ../desktop/src-tauri/sidecars/
+
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@390cbe447412ced1303d35abe75287949e43437a
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: packages/desktop
+          tagName: v${{ steps.get-version.outputs.version }}
+          releaseName: v${{ steps.get-version.outputs.version }}
+          releaseDraft: true
+          prerelease: false
+          args: --verbose
+
+  build-macos:
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+          - target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './packages/desktop/src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: bun install
+
+      - name: Copy fork config
+        run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
+
+      - name: Get version
+        id: get-version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update version in tauri.conf.json and package.json
+        run: |
+          cd packages/desktop/src-tauri
+          jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+          cd ..
+          jq '.version = "${{ steps.get-version.outputs.version }}"' package.json > tmp.json && mv tmp.json package.json
+
+      - name: Build CLI sidecar
+        run: |
+          cd packages/opencode
+          # Build all targets synchronously (macOS runners are ARM, need both archs)
+          node -e "const { execSync } = require('child_process'); execSync('bun run build', { stdio: 'inherit' });"
+          echo "Build completed, verifying binaries..."
+          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
+            BINARY_PATH="dist/opencode-darwin-arm64/bin/opencode"
+            SIDECAR_NAME="opencode-cli-aarch64-apple-darwin"
+          else
+            BINARY_PATH="dist/opencode-darwin-x64/bin/opencode"
+            SIDECAR_NAME="opencode-cli-x86_64-apple-darwin"
+          fi
+          ls -la $(dirname $BINARY_PATH)/
+          if [ ! -f "$BINARY_PATH" ]; then
+            echo "ERROR: Binary not found at $BINARY_PATH!"
+            exit 1
+          fi
+          mkdir -p ../desktop/src-tauri/sidecars
+          cp "$BINARY_PATH" "../desktop/src-tauri/sidecars/$SIDECAR_NAME"
+          ls -la ../desktop/src-tauri/sidecars/
+
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@390cbe447412ced1303d35abe75287949e43437a
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: packages/desktop
+          tagName: v${{ steps.get-version.outputs.version }}
+          releaseName: v${{ steps.get-version.outputs.version }}
+          releaseDraft: true
+          prerelease: false
+          args: --target ${{ matrix.target }}
+
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Disable symlinks for checkout
+        run: git config --global core.symlinks false
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fix symlinks
+        shell: pwsh
+        run: |
+          $sourceContent = Get-Content "packages/ui/src/custom-elements.d.ts" -Raw
+          @("packages/app/src/custom-elements.d.ts", "packages/enterprise/src/custom-elements.d.ts") | ForEach-Object {
+            Set-Content -Path $_ -Value $sourceContent -NoNewline
+          }
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './packages/desktop/src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: bun install
+
+      - name: Copy fork config
+        shell: bash
+        run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
+
+      - name: Get version
+        id: get-version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update version in tauri.conf.json and package.json
+        shell: bash
+        run: |
+          cd packages/desktop/src-tauri
+          cat tauri.conf.json | jq '.version = "${{ steps.get-version.outputs.version }}"' > tmp.json && mv tmp.json tauri.conf.json
+          cd ..
+          cat package.json | jq '.version = "${{ steps.get-version.outputs.version }}"' > tmp.json && mv tmp.json package.json
+
+      - name: Build CLI sidecar
+        shell: bash
+        run: |
+          cd packages/opencode
+          # Build synchronously and wait for completion
+          node -e "const { execSync } = require('child_process'); execSync('bun run build --single', { stdio: 'inherit' });"
+          echo "Build completed, verifying binary..."
+          ls -la dist/opencode-windows-x64/bin/
+          if [ ! -f "dist/opencode-windows-x64/bin/opencode.exe" ]; then
+            echo "ERROR: Binary not found!"
+            exit 1
+          fi
+          mkdir -p ../desktop/src-tauri/sidecars
+          cp dist/opencode-windows-x64/bin/opencode.exe ../desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+          echo "=== Sidecar files in sidecars folder ==="
+          ls -la ../desktop/src-tauri/sidecars/
+          echo "=== Sidecar file size ==="
+          du -h ../desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+
+      - name: Verify sidecar before Tauri build
+        shell: bash
+        run: |
+          echo "=== Checking sidecar exists before Tauri build ==="
+          ls -la packages/desktop/src-tauri/sidecars/
+          if [ ! -f "packages/desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe" ]; then
+            echo "ERROR: Sidecar not found before Tauri build!"
+            exit 1
+          fi
+          echo "Sidecar file size:"
+          du -h packages/desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+          echo "=== Tauri config externalBin setting ==="
+          cat packages/desktop/src-tauri/tauri.conf.json | grep -A2 externalBin
+
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@390cbe447412ced1303d35abe75287949e43437a
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: packages/desktop
+          tagName: v${{ steps.get-version.outputs.version }}
+          releaseName: v${{ steps.get-version.outputs.version }}
+          releaseDraft: true
+          prerelease: false
+          args: --target x86_64-pc-windows-msvc --verbose
+
+      - name: Check bundle size
+        shell: bash
+        run: |
+          echo "=== Checking NSIS bundle size ==="
+          find packages/desktop/src-tauri/target -name "*.exe" -type f 2>/dev/null | head -5 | xargs ls -la || echo "No exe files found in target"
+          echo "=== Bundle folder contents ==="
+          ls -la packages/desktop/src-tauri/target/release/bundle/nsis/ 2>/dev/null || echo "No NSIS bundle folder"
+
+  publish-release:
+    needs: [build-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get version
+        id: get-version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Publish release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: releases } = await github.rest.repos.listReleases({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+            });
+            const release = releases.find(r => r.tag_name === 'v${{ steps.get-version.outputs.version }}');
+            if (release) {
+              await github.rest.repos.updateRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: release.id,
+                draft: false
+              });
+            }

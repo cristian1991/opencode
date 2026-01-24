@@ -85,6 +85,12 @@ export type Platform = {
 
   /** Watch a file for changes (desktop only) - returns an unwatch function */
   watchFile?(path: string, callback: (event: FileWatchEvent) => void): Promise<() => void>
+
+  /** Get hardware acceleration disabled setting (desktop only, Windows) */
+  getDisableHardwareAcceleration?(): Promise<boolean>
+
+  /** Set hardware acceleration disabled setting (desktop only, Windows) - requires restart */
+  setDisableHardwareAcceleration?(disable: boolean): Promise<void>
 }
 
 export type FileWatchEvent = {

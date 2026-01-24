@@ -372,6 +372,14 @@ const createPlatform = (password: Accessor<string | null>): Platform => ({
     }, { delayMs: 500 })
     return unwatch
   },
+
+  getDisableHardwareAcceleration: async () => {
+    return invoke<boolean>("get_disable_hardware_acceleration").catch(() => false)
+  },
+
+  setDisableHardwareAcceleration: async (disable: boolean) => {
+    await invoke("set_disable_hardware_acceleration", { disable })
+  },
 })
 
 createMenu()

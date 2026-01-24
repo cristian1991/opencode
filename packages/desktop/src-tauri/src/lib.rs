@@ -27,6 +27,7 @@ use crate::window_customizer::PinchZoomDisablePlugin;
 
 const SETTINGS_STORE: &str = "opencode.settings.dat";
 const DEFAULT_SERVER_URL_KEY: &str = "defaultServerUrl";
+const DISABLE_GPU_KEY: &str = "disableHardwareAcceleration";
 const MAX_FILE_SIZE: usize = 10 * 1024 * 1024;
 
 #[derive(Clone, serde::Serialize)]
@@ -150,6 +151,34 @@ async fn set_default_server_url(app: AppHandle, url: Option<String>) -> Result<(
             store.delete(DEFAULT_SERVER_URL_KEY);
         }
     }
+
+    store
+        .save()
+        .map_err(|e| format!("Failed to save settings: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn get_disable_hardware_acceleration(app: AppHandle) -> Result<bool, String> {
+    let store = app
+        .store(SETTINGS_STORE)
+        .map_err(|e| format!("Failed to open settings store: {}", e))?;
+
+    let value = store.get(DISABLE_GPU_KEY);
+    match value {
+        Some(v) => Ok(v.as_bool().unwrap_or(false)),
+        None => Ok(false),
+    }
+}
+
+#[tauri::command]
+async fn set_disable_hardware_acceleration(app: AppHandle, disable: bool) -> Result<(), String> {
+    let store = app
+        .store(SETTINGS_STORE)
+        .map_err(|e| format!("Failed to open settings store: {}", e))?;
+
+    store.set(DISABLE_GPU_KEY, serde_json::Value::Bool(disable));
 
     store
         .save()
@@ -512,6 +541,8 @@ pub fn run() {
             ensure_server_ready,
             get_default_server_url,
             set_default_server_url,
+            get_disable_hardware_acceleration,
+            set_disable_hardware_acceleration,
             markdown::parse_markdown_command,
             get_project_root,
             read_directory,
@@ -545,6 +576,16 @@ pub fn run() {
                 .find(|w| w.label == "main")
                 .expect("main window config missing");
 
+            // Check if hardware acceleration should be disabled (Windows only)
+            #[cfg(windows)]
+            let disable_gpu = {
+                app.store(SETTINGS_STORE)
+                    .ok()
+                    .and_then(|store| store.get(DISABLE_GPU_KEY))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+            };
+
             let window_builder = WebviewWindowBuilder::from_config(&app, config)
                 .expect("Failed to create window builder from config")
                 .inner_size(size.width as f64, size.height as f64)
@@ -561,7 +602,17 @@ pub fn run() {
                 .hidden_title(true);
 
             #[cfg(windows)]
-            let window_builder = window_builder.decorations(false);
+            let window_builder = {
+                let builder = window_builder.decorations(false);
+                if disable_gpu {
+                    println!("Hardware acceleration disabled by user setting");
+                    // Use only --disable-gpu-compositing to avoid breaking JS module loading
+                    // --disable-gpu is too aggressive and can break WebView2 functionality
+                    builder.additional_browser_args("--disable-gpu-compositing")
+                } else {
+                    builder
+                }
+            };
 
             let window = window_builder.build().expect("Failed to create window");
 

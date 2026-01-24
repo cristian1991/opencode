@@ -271,7 +271,7 @@ jobs:
           releaseName: v${{ steps.get-version.outputs.version }}
           releaseDraft: true
           prerelease: false
-          args: --verbose
+          args: --target x86_64-pc-windows-msvc --verbose
 
       - name: Check bundle size
         shell: bash

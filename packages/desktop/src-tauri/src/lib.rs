@@ -606,7 +606,9 @@ pub fn run() {
                 let builder = window_builder.decorations(false);
                 if disable_gpu {
                     println!("Hardware acceleration disabled by user setting");
-                    builder.additional_browser_args("--disable-gpu --disable-gpu-compositing --disable-software-rasterizer")
+                    // Use only --disable-gpu-compositing to avoid breaking JS module loading
+                    // --disable-gpu is too aggressive and can break WebView2 functionality
+                    builder.additional_browser_args("--disable-gpu-compositing")
                 } else {
                     builder
                 }

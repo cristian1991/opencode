@@ -50,7 +50,11 @@ export const dict = {
   "command.context.addSelection": "将所选内容添加到上下文",
   "command.context.addSelection.description": "添加当前文件中选中的行",
   "command.terminal.toggle": "切换终端",
+
   "command.fileTree.toggle": "切换文件树",
+
+  "command.editor.toggle": "切换编辑器",
+
   "command.review.toggle": "切换审查",
   "command.terminal.new": "新建终端",
   "command.terminal.new.description": "创建新的终端标签页",

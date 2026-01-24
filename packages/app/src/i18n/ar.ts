@@ -46,7 +46,11 @@ export const dict = {
   "command.context.addSelection": "إضافة التحديد إلى السياق",
   "command.context.addSelection.description": "إضافة الأسطر المحددة من الملف الحالي",
   "command.terminal.toggle": "تبديل المحطة الطرفية",
+
   "command.fileTree.toggle": "تبديل شجرة الملفات",
+
+  "command.editor.toggle": "تبديل المحرر",
+
   "command.review.toggle": "تبديل المراجعة",
   "command.terminal.new": "محطة طرفية جديدة",
   "command.terminal.new.description": "إنشاء علامة تبويب جديدة للمحطة الطرفية",

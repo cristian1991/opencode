@@ -46,7 +46,11 @@ export const dict = {
   "command.context.addSelection": "Ajouter la sélection au contexte",
   "command.context.addSelection.description": "Ajouter les lignes sélectionnées du fichier actuel",
   "command.terminal.toggle": "Basculer le terminal",
+
   "command.fileTree.toggle": "Basculer l'arborescence des fichiers",
+
+  "command.editor.toggle": "Basculer l'éditeur",
+
   "command.review.toggle": "Basculer la revue",
   "command.terminal.new": "Nouveau terminal",
   "command.terminal.new.description": "Créer un nouvel onglet de terminal",

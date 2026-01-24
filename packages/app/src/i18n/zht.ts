@@ -50,7 +50,11 @@ export const dict = {
   "command.context.addSelection": "將選取內容加入上下文",
   "command.context.addSelection.description": "加入目前檔案中選取的行",
   "command.terminal.toggle": "切換終端機",
+
   "command.fileTree.toggle": "切換檔案樹",
+
+  "command.editor.toggle": "切換編輯器",
+
   "command.review.toggle": "切換審查",
   "command.terminal.new": "新增終端機",
   "command.terminal.new.description": "建立新的終端機標籤頁",

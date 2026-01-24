@@ -50,7 +50,11 @@ export const dict = {
   "command.context.addSelection": "선택 영역을 컨텍스트에 추가",
   "command.context.addSelection.description": "현재 파일에서 선택한 줄을 추가",
   "command.terminal.toggle": "터미널 토글",
+
   "command.fileTree.toggle": "파일 트리 토글",
+
+  "command.editor.toggle": "편집기 토글",
+
   "command.review.toggle": "검토 토글",
   "command.terminal.new": "새 터미널",
   "command.terminal.new.description": "새 터미널 탭 생성",

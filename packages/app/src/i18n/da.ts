@@ -46,7 +46,11 @@ export const dict = {
   "command.context.addSelection": "Tilføj markering til kontekst",
   "command.context.addSelection.description": "Tilføj markerede linjer fra den aktuelle fil",
   "command.terminal.toggle": "Skift terminal",
+
   "command.fileTree.toggle": "Skift filtræ",
+
+  "command.editor.toggle": "Skift editor",
+
   "command.review.toggle": "Skift gennemgang",
   "command.terminal.new": "Ny terminal",
   "command.terminal.new.description": "Opret en ny terminalfane",

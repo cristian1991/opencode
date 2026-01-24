@@ -49,7 +49,11 @@ export const dict = {
   "command.context.addSelection": "Legg til markering i kontekst",
   "command.context.addSelection.description": "Legg til valgte linjer fra gjeldende fil",
   "command.terminal.toggle": "Veksle terminal",
+
   "command.fileTree.toggle": "Veksle filtre",
+
+  "command.editor.toggle": "Veksle redigering",
+
   "command.review.toggle": "Veksle gjennomgang",
   "command.terminal.new": "Ny terminal",
   "command.terminal.new.description": "Opprett en ny terminalfane",

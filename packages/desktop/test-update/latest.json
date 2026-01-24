@@ -1,0 +1,11 @@
+{
+  "version": "1.1.35",
+  "notes": "Test update",
+  "pub_date": "2025-01-24T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "test",
+      "url": "https://example.com/fake.exe"
+    }
+  }
+}

@@ -58,9 +58,9 @@ jobs:
 
     runs-on: ${{ matrix.platform }}
     steps:
-      - name: Enable Git symlinks (Windows)
+      - name: Disable symlinks for checkout (Windows)
         if: matrix.platform == 'windows-latest'
-        run: git config --global core.symlinks true
+        run: git config --global core.symlinks false
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -69,17 +69,10 @@ jobs:
         if: matrix.platform == 'windows-latest'
         shell: pwsh
         run: |
-          # Replace broken symlinks with actual file content
-          $symlinkFiles = @(
-            "packages/app/src/custom-elements.d.ts",
-            "packages/enterprise/src/custom-elements.d.ts"
-          )
+          # Replace symlink text files with actual content
           $sourceContent = Get-Content "packages/ui/src/custom-elements.d.ts" -Raw
-          foreach ($file in $symlinkFiles) {
-            if (Test-Path $file) {
-              Remove-Item $file -Force
-            }
-            Set-Content -Path $file -Value $sourceContent -NoNewline
+          @("packages/app/src/custom-elements.d.ts", "packages/enterprise/src/custom-elements.d.ts") | ForEach-Object {
+            Set-Content -Path $_ -Value $sourceContent -NoNewline
           }
 
       - name: Setup Bun

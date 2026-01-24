@@ -2707,6 +2707,7 @@ export default function Layout(props: ParentProps) {
         </div>
 
         <Show when={expanded()}>
+<<<<<<< HEAD
           <SidebarPanel project={currentProject()} mobile={sidebarProps.mobile} />
         </Show>
       </div>

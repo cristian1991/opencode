@@ -2236,7 +2236,7 @@ export default function Layout(props: ParentProps) {
 
     const sync = useGlobalSync()
     const editor = useEditor()
-    const [explorerHeight, setExplorerHeight] = createSignal(200)
+    const [explorerHeight, setExplorerHeight] = createSignal(400)
     const project = createMemo(() => currentProject())
     const projectName = createMemo(() => {
       const current = project()

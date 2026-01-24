@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount, Show, type Accessor } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js"
 import * as monaco from "monaco-editor"
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker"
 import jsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker"
@@ -6,9 +6,11 @@ import cssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker"
 import htmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker"
 import tsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker"
 import { usePlatform } from "@/context/platform"
-import { useSettings } from "@/context/settings"
 import { useTheme } from "@opencode-ai/ui/theme"
+import { useEditor } from "@/context/editor"
+import { useSettings } from "@/context/settings"
 import { getFilename } from "@opencode-ai/util/path"
+import { Icon } from "@opencode-ai/ui/icon"
 
 // Set up Monaco workers
 self.MonacoEnvironment = {
@@ -120,19 +122,38 @@ function getLanguageFromPath(path: string): string {
   return languageMap[ext] || "plaintext"
 }
 
-export function EditorPanel(props: { filePath: Accessor<string | undefined>; class?: string }) {
+// Cache for file content and view states
+type FileCache = {
+  originalContent: string // Content as loaded from disk
+  currentContent: string  // Current content in editor (may be modified)
+  viewState: monaco.editor.ICodeEditorViewState | null
+  language: string
+}
+
+export function EditorPanel(props: { class?: string }) {
   const platform = usePlatform()
-  const settings = useSettings()
   const theme = useTheme()
+  const editorCtx = useEditor()
+  const settings = useSettings()
+
   let containerRef: HTMLDivElement | undefined
   const [editor, setEditor] = createSignal<monaco.editor.IStandaloneCodeEditor | undefined>(undefined)
-  let pollInterval: ReturnType<typeof setInterval> | undefined
-  let lastKnownContent: string = ""
+
+  // Cache for each open file
+  const fileCache = new Map<string, FileCache>()
+  
+  // File watchers for each open file
+  const fileWatchers = new Map<string, () => void>()
+
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
-  const [isDirty, setIsDirty] = createSignal(false)
-  const [currentPath, setCurrentPath] = createSignal<string | null>(null)
   const [externalChange, setExternalChange] = createSignal(false)
+  
+  // Flag to ignore content changes when programmatically setting value
+  let isSettingContent = false
+  
+  // Track the previous tab to save state before switching
+  let previousTabPath: string | undefined
 
   // Initialize Monaco theme based on app color scheme
   const initMonacoTheme = () => {
@@ -147,48 +168,54 @@ export function EditorPanel(props: { filePath: Accessor<string | undefined>; cla
     if (!isReload) {
       setLoading(true)
       setError(null)
-      setIsDirty(false)
     }
-    setCurrentPath(filePath)
 
     try {
       const fileContent = await platform.readFile(filePath)
+      const cached = fileCache.get(filePath)
 
-      // Only update if content actually changed
-      if (fileContent !== lastKnownContent) {
-        lastKnownContent = fileContent
-
-        // If this is a reload and file is dirty, show warning
-        if (isReload && isDirty()) {
+      // If this is a reload and file is dirty, check if disk content changed
+      if (isReload && cached && fileContent !== cached.originalContent) {
+        if (editorCtx.getTab(filePath)?.isDirty) {
           setExternalChange(true)
           return
         }
+      }
 
-        // Save cursor position
-        const position = ed.getPosition()
-        const scrollTop = ed.getScrollTop()
+      const language = getLanguageFromPath(filePath)
 
+      // Update cache
+      fileCache.set(filePath, {
+        originalContent: fileContent,
+        currentContent: fileContent,
+        viewState: cached?.viewState ?? null,
+        language,
+      })
+
+      // If this is the active file, update the editor
+      if (editorCtx.activeTab() === filePath) {
+        isSettingContent = true
         ed.setValue(fileContent)
-        setIsDirty(false)
-        setExternalChange(false)
-
-        // Restore cursor position
-        if (position) ed.setPosition(position)
-        ed.setScrollTop(scrollTop)
-
-        // Set language based on file extension
-        if (!isReload) {
-          const language = getLanguageFromPath(filePath)
-          const model = ed.getModel()
-          if (model) {
-            monaco.editor.setModelLanguage(model, language)
-          }
+        isSettingContent = false
+        const model = ed.getModel()
+        if (model) {
+          monaco.editor.setModelLanguage(model, language)
+        }
+        if (cached?.viewState) {
+          ed.restoreViewState(cached.viewState)
         }
       }
+
+      editorCtx.setTabDirty(filePath, false)
+      setExternalChange(false)
     } catch (err) {
       if (!isReload) {
         setError(err instanceof Error ? err.message : "Failed to load file")
-        ed.setValue("")
+        if (editorCtx.activeTab() === filePath) {
+          isSettingContent = true
+          ed.setValue("")
+          isSettingContent = false
+        }
       }
     } finally {
       if (!isReload) {
@@ -197,32 +224,137 @@ export function EditorPanel(props: { filePath: Accessor<string | undefined>; cla
     }
   }
 
-  // Poll for file changes
-  const startPolling = (filePath: string) => {
-    stopPolling()
-    const interval = settings.editor.pollInterval()
-    if (interval <= 0) return // Polling disabled
-    pollInterval = setInterval(async () => {
-      if (!isDirty()) {
-        await loadFileContent(filePath, true)
+  // Save current view state before switching tabs
+  const saveCurrentViewState = (path: string | undefined) => {
+    const ed = editor()
+    if (ed && path) {
+      const cached = fileCache.get(path)
+      if (cached) {
+        cached.viewState = ed.saveViewState()
+        cached.currentContent = ed.getValue()
       }
-    }, interval)
+    }
   }
 
-  const stopPolling = () => {
-    if (pollInterval) {
-      clearInterval(pollInterval)
-      pollInterval = undefined
+  // Start watching a file for changes
+  const startWatching = async (filePath: string) => {
+    // Stop any existing watcher for this file
+    stopWatching(filePath)
+    
+    if (!platform.watchFile) return
+    
+    try {
+      const unwatch = await platform.watchFile(filePath, async (event) => {
+        // Only react to modify events
+        if (event.type !== "modify") return
+        
+        // Check if this file is still open
+        const tab = editorCtx.getTab(filePath)
+        if (!tab) return
+        
+        const isActiveTab = editorCtx.activeTab() === filePath
+        
+        // Active tab - always prompt the user, never auto-reload
+        if (isActiveTab) {
+          editorCtx.setTabExternalChanges(filePath, true)
+          setExternalChange(true)
+          return
+        }
+        
+        // Background tab with auto-reload enabled - reload silently
+        if (settings.editor.autoReloadBackgroundFiles()) {
+          editorCtx.setTabDirty(filePath, false)
+          editorCtx.setTabExternalChanges(filePath, false)
+          await loadFileContent(filePath, true)
+          return
+        }
+        
+        // Background tab with auto-reload disabled - mark for prompt when tab becomes active
+        editorCtx.setTabExternalChanges(filePath, true)
+      })
+      
+      fileWatchers.set(filePath, unwatch)
+    } catch (err) {
+      console.error("Failed to watch file:", filePath, err)
     }
+  }
+  
+  const stopWatching = (filePath: string) => {
+    const unwatch = fileWatchers.get(filePath)
+    if (unwatch) {
+      unwatch()
+      fileWatchers.delete(filePath)
+    }
+  }
+  
+  const stopAllWatchers = () => {
+    for (const unwatch of fileWatchers.values()) {
+      unwatch()
+    }
+    fileWatchers.clear()
   }
 
   const reloadFromDisk = async () => {
-    const path = currentPath()
+    const path = editorCtx.activeTab()
     if (path) {
-      setIsDirty(false)
+      editorCtx.setTabDirty(path, false)
+      editorCtx.setTabExternalChanges(path, false)
       setExternalChange(false)
       await loadFileContent(path, false)
     }
+  }
+
+  const keepEditorVersion = () => {
+    const path = editorCtx.activeTab()
+    if (path) {
+      // Keep the editor content, mark external changes as resolved
+      // The file is still dirty (has unsaved changes)
+      editorCtx.setTabExternalChanges(path, false)
+      setExternalChange(false)
+      
+      // Update the original content in cache to match what's in the editor
+      // This way, saving will overwrite the disk version
+      const cached = fileCache.get(path)
+      const ed = editor()
+      if (cached && ed) {
+        // Note: we don't update originalContent here because we want
+        // to preserve the dirty state. The user chose to keep their edits.
+      }
+    }
+  }
+
+  const saveFile = async () => {
+    const ed = editor()
+    if (!platform.writeFile || !ed) return
+
+    const path = editorCtx.activeTab()
+    if (!path) return
+
+    try {
+      const content = ed.getValue()
+      await platform.writeFile(path, content)
+
+      // Update cache - saved content becomes the new original
+      const cached = fileCache.get(path)
+      if (cached) {
+        cached.originalContent = content
+        cached.currentContent = content
+      }
+
+      editorCtx.setTabDirty(path, false)
+      editorCtx.setTabExternalChanges(path, false)
+      setExternalChange(false)
+    } catch (err) {
+      console.error("Failed to save file:", err)
+    }
+  }
+
+  const handleCloseTab = (e: MouseEvent, path: string) => {
+    e.stopPropagation()
+    // Stop watching and remove from cache
+    stopWatching(path)
+    fileCache.delete(path)
+    editorCtx.closeTab(path)
   }
 
   onMount(() => {
@@ -244,29 +376,24 @@ export function EditorPanel(props: { filePath: Accessor<string | undefined>; cla
       padding: { top: 8, bottom: 8 },
     })
 
-    // Track changes
+    // Track changes - only mark dirty if user made the change
     ed.onDidChangeModelContent(() => {
-      setIsDirty(true)
-      // Update lastKnownContent to current editor content so we don't trigger false external changes
-      lastKnownContent = ed.getValue()
+      if (isSettingContent) return
+      const path = editorCtx.activeTab()
+      if (path) {
+        const cached = fileCache.get(path)
+        if (cached) {
+          const currentValue = ed.getValue()
+          cached.currentContent = currentValue
+          // Compare with original to determine dirty state
+          const isDirty = currentValue !== cached.originalContent
+          editorCtx.setTabDirty(path, isDirty)
+        }
+      }
     })
 
     // Save on Ctrl+S / Cmd+S
-    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
-      if (!platform.writeFile) return
-      const path = currentPath()
-      if (!path) return
-
-      try {
-        const content = ed.getValue()
-        await platform.writeFile(path, content)
-        lastKnownContent = content
-        setIsDirty(false)
-        setExternalChange(false)
-      } catch (err) {
-        console.error("Failed to save file:", err)
-      }
-    })
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, saveFile)
 
     // Set the editor signal - this triggers reactive effects
     setEditor(ed)
@@ -308,51 +435,133 @@ export function EditorPanel(props: { filePath: Accessor<string | undefined>; cla
   })
 
   onCleanup(() => {
-    stopPolling()
+    stopAllWatchers()
     editor()?.dispose()
   })
 
-  // Load file content when filePath changes
-  createEffect(async () => {
-    const filePath = props.filePath()
+  // Load file content when active tab changes
+  createEffect(() => {
+    const filePath = editorCtx.activeTab()
     const ed = editor()
+
     if (!filePath || !platform.readFile || !ed) {
-      if (ed) ed.setValue("")
-      setCurrentPath(null)
-      lastKnownContent = ""
-      stopPolling()
+      if (ed) {
+        isSettingContent = true
+        ed.setValue("")
+        isSettingContent = false
+      }
+      previousTabPath = undefined
       return
     }
 
-    await loadFileContent(filePath)
-    startPolling(filePath)
+    // Save view state of previous file (only if different from current)
+    if (previousTabPath && previousTabPath !== filePath) {
+      saveCurrentViewState(previousTabPath)
+    }
+    previousTabPath = filePath
+
+    // Check if we have cached content - this is synchronous and fast
+    const cached = fileCache.get(filePath)
+    if (cached) {
+      isSettingContent = true
+      ed.setValue(cached.currentContent)
+      isSettingContent = false
+      const model = ed.getModel()
+      if (model) {
+        monaco.editor.setModelLanguage(model, cached.language)
+      }
+      if (cached.viewState) {
+        ed.restoreViewState(cached.viewState)
+      }
+      setError(null)
+      setLoading(false)
+      
+      // Show external change prompt if this tab has pending external changes
+      const tab = editorCtx.getTab(filePath)
+      if (tab?.hasExternalChanges) {
+        setExternalChange(true)
+      } else {
+        setExternalChange(false)
+      }
+    } else {
+      // Load from disk asynchronously and start watching
+      loadFileContent(filePath).then(() => {
+        startWatching(filePath)
+      })
+    }
+    
+    // Start watching if we loaded from cache
+    if (fileCache.has(filePath) && !fileWatchers.has(filePath)) {
+      startWatching(filePath)
+    }
   })
 
   return (
     <div class={`flex flex-col h-full bg-surface-base ${props.class ?? ""}`}>
-      <Show when={props.filePath()}>
-        <div class="px-4 py-2 border-b border-border-base flex items-center gap-2">
-          <span class="text-13-semibold text-text-strong">{getFilename(props.filePath()!)}</span>
-          <Show when={isDirty()}>
-            <span class="text-11-regular text-text-weak">• Modified</span>
-          </Show>
+      {/* Tab bar */}
+      <Show when={editorCtx.tabs.length > 0}>
+        <div class="flex items-center border-b border-border-base bg-background-stronger overflow-x-auto no-scrollbar">
+          <For each={[...editorCtx.tabs]}>
+            {(tab) => {
+              const isActive = () => editorCtx.activeTab() === tab.path
+              const tabPath = tab.path
+              return (
+                <div
+                  classList={{
+                    "group flex items-center gap-1.5 px-3 py-1.5 border-r border-border-base text-13-regular cursor-pointer transition-colors select-none": true,
+                    "bg-surface-base text-text-strong": isActive(),
+                    "bg-transparent text-text-weak hover:bg-surface-base-hover hover:text-text-base": !isActive(),
+                  }}
+                  onClick={() => editorCtx.setActiveTab(tabPath)}
+                  title={tabPath}
+                >
+                  <span class="truncate max-w-[150px]">{getFilename(tabPath)}</span>
+                  <Show when={tab.hasExternalChanges}>
+                    <span class="w-2 h-2 rounded-full bg-text-warning shrink-0" title="File changed on disk" />
+                  </Show>
+                  <Show when={tab.isDirty && !tab.hasExternalChanges}>
+                    <span class="w-2 h-2 rounded-full bg-text-weak shrink-0" title="Unsaved changes" />
+                  </Show>
+                  <div
+                    class="shrink-0 w-4 h-4 flex items-center justify-center rounded hover:bg-surface-base-active opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={(e) => handleCloseTab(e, tabPath)}
+                    title="Close"
+                  >
+                    <Icon name="close" size="small" class="w-3 h-3" />
+                  </div>
+                </div>
+              )
+            }}
+          </For>
+        </div>
+      </Show>
+
+      {/* Status bar for active file */}
+      <Show when={editorCtx.activeTab()}>
+        <div class="px-3 py-1.5 border-b border-border-base flex items-center gap-2 text-12-regular">
+          <span class="text-text-weak truncate flex-1" title={editorCtx.activeTab()}>
+            {editorCtx.activeTab()}
+          </span>
           <Show when={loading()}>
-            <span class="text-11-regular text-text-weak">Loading...</span>
+            <span class="text-text-weak">Loading...</span>
           </Show>
           <Show when={error()}>
-            <span class="text-11-regular text-text-critical">{error()}</span>
+            <span class="text-text-critical">{error()}</span>
           </Show>
-          <div class="flex-1" />
           <Show when={externalChange()}>
-            <span class="text-11-regular text-text-warning">File changed on disk</span>
-            <button class="text-11-medium text-text-info hover:underline" onClick={reloadFromDisk}>
+            <span class="text-text-warning">File changed on disk</span>
+            <button class="text-text-info hover:underline" onClick={reloadFromDisk}>
               Reload
             </button>
           </Show>
         </div>
       </Show>
+
+      {/* Editor container */}
       <div ref={containerRef} class="flex-1 min-h-0" />
-      <Show when={!props.filePath()}>
+
+      {/* Empty state */}
+      <Show when={!editorCtx.tabs.length}>
         <div class="absolute inset-0 flex items-center justify-center text-text-weak text-13-regular">
           Select a file to edit
         </div>

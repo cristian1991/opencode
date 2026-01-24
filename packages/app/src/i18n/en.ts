@@ -482,13 +482,8 @@ export const dict = {
   "settings.general.section.sounds": "Sound effects",
   "settings.general.section.editor": "File Editor",
 
-  "settings.general.editor.pollInterval.title": "File change detection interval",
-  "settings.general.editor.pollInterval.description": "How often to check for external file changes (in milliseconds)",
-  "settings.general.editor.pollInterval.option.500": "500ms (Fast)",
-  "settings.general.editor.pollInterval.option.1000": "1 second",
-  "settings.general.editor.pollInterval.option.2000": "2 seconds",
-  "settings.general.editor.pollInterval.option.5000": "5 seconds",
-  "settings.general.editor.pollInterval.option.0": "Disabled",
+  "settings.general.editor.autoReloadBackgroundFiles.title": "Auto-reload background files",
+  "settings.general.editor.autoReloadBackgroundFiles.description": "Automatically reload inactive tabs when files change on disk (e.g., edited by AI). When off, you'll be prompted to reload or keep your version.",
 
   "settings.general.row.language.title": "Language",
   "settings.general.row.language.description": "Change the display language for OpenCode",

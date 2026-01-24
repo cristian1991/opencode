@@ -2628,18 +2628,7 @@ export default function Layout(props: ParentProps) {
                 class="relative h-full flex-shrink-0 border-r border-border-weak-base"
                 style={{ width: `${editorPanelWidth()}px` }}
               >
-                <Show
-                  when={editorCtx.filePath()}
-                  fallback={
-                    <div class="h-full flex flex-col items-center justify-center text-center gap-4 px-4">
-                      <Icon name="code" class="w-10 h-10 opacity-10" />
-                      <div class="text-13-regular text-text-weak">No file open</div>
-                      <div class="text-12-regular text-text-weaker">Click a file in the explorer to open it</div>
-                    </div>
-                  }
-                >
-                  <EditorPanel filePath={editorCtx.filePath} />
-                </Show>
+                <EditorPanel />
                 <ResizeHandle
                   direction="horizontal"
                   size={editorPanelWidth()}

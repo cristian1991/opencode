@@ -17,6 +17,7 @@ export interface SoundSettings {
 
 export interface EditorSettings {
   pollInterval: number
+  autoReloadBackgroundFiles: boolean
 }
 
 export interface Settings {
@@ -60,6 +61,7 @@ const defaultSettings: Settings = {
   },
   editor: {
     pollInterval: 1000,
+    autoReloadBackgroundFiles: true,
   },
 }
 
@@ -165,6 +167,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         pollInterval: createMemo(() => store.editor?.pollInterval ?? defaultSettings.editor.pollInterval),
         setPollInterval(value: number) {
           setStore("editor", "pollInterval", value)
+        },
+        autoReloadBackgroundFiles: createMemo(() => store.editor?.autoReloadBackgroundFiles ?? defaultSettings.editor.autoReloadBackgroundFiles),
+        setAutoReloadBackgroundFiles(value: boolean) {
+          setStore("editor", "autoReloadBackgroundFiles", value)
         },
       },
     }

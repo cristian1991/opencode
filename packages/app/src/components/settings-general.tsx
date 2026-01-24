@@ -48,15 +48,6 @@ export const SettingsGeneral: Component = () => {
 
   const soundOptions = [...SOUND_OPTIONS]
 
-  const pollIntervalOptions = [
-    { value: 500, label: "settings.general.editor.pollInterval.option.500" },
-    { value: 1000, label: "settings.general.editor.pollInterval.option.1000" },
-    { value: 2000, label: "settings.general.editor.pollInterval.option.2000" },
-    { value: 5000, label: "settings.general.editor.pollInterval.option.5000" },
-    { value: 0, label: "settings.general.editor.pollInterval.option.0" },
-  ] as const
-  const pollIntervalOptionsList = [...pollIntervalOptions]
-
   return (
     <div class="flex flex-col h-full overflow-y-auto no-scrollbar" style={{ padding: "0 40px 40px 40px" }}>
       <div
@@ -284,30 +275,25 @@ export const SettingsGeneral: Component = () => {
           </div>
         </div>
 
-        {/* File Editor Section - only shown when file system is supported */}
+        {/* File Editor Section - only show on desktop */}
         <Show when={platform.readFile}>
           <div class="flex flex-col gap-1">
             <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
 
             <div class="bg-surface-raised-base px-4 rounded-lg">
               <SettingsRow
-                title={language.t("settings.general.editor.pollInterval.title")}
-                description={language.t("settings.general.editor.pollInterval.description")}
+                title={language.t("settings.general.editor.autoReloadBackgroundFiles.title")}
+                description={language.t("settings.general.editor.autoReloadBackgroundFiles.description")}
               >
-                <Select
-                  options={pollIntervalOptionsList}
-                  current={pollIntervalOptions.find((o) => o.value === settings.editor.pollInterval())}
-                  value={(o) => String(o.value)}
-                  label={(o) => language.t(o.label)}
-                  onSelect={(option) => option && settings.editor.setPollInterval(option.value)}
-                  variant="secondary"
-                  size="small"
-                  triggerVariant="settings"
+                <Switch
+                  checked={settings.editor.autoReloadBackgroundFiles()}
+                  onChange={(checked) => settings.editor.setAutoReloadBackgroundFiles(checked)}
                 />
               </SettingsRow>
             </div>
           </div>
         </Show>
+
       </div>
     </div>
   )

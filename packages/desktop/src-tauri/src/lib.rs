@@ -252,6 +252,115 @@ fn write_file(path: String, contents: String) -> Result<(), String> {
         .map_err(|e| format!("Failed to write file: {}", e))
 }
 
+#[tauri::command]
+fn rename_path(old_path: String, new_path: String) -> Result<(), String> {
+    let old = std::path::Path::new(&old_path);
+    let new = std::path::Path::new(&new_path);
+
+    if !old.exists() {
+        return Err(format!("Path does not exist: {}", old_path));
+    }
+
+    if new.exists() {
+        return Err(format!("Destination already exists: {}", new_path));
+    }
+
+    std::fs::rename(&old_path, &new_path)
+        .map_err(|e| format!("Failed to rename: {}", e))
+}
+
+#[tauri::command]
+fn delete_path(path: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if !path_obj.exists() {
+        return Err(format!("Path does not exist: {}", path));
+    }
+
+    if path_obj.is_dir() {
+        std::fs::remove_dir_all(&path)
+            .map_err(|e| format!("Failed to delete directory: {}", e))
+    } else {
+        std::fs::remove_file(&path)
+            .map_err(|e| format!("Failed to delete file: {}", e))
+    }
+}
+
+#[tauri::command]
+fn copy_path(source: String, destination: String) -> Result<(), String> {
+    let src = std::path::Path::new(&source);
+    let dest = std::path::Path::new(&destination);
+
+    if !src.exists() {
+        return Err(format!("Source does not exist: {}", source));
+    }
+
+    if dest.exists() {
+        return Err(format!("Destination already exists: {}", destination));
+    }
+
+    if src.is_dir() {
+        copy_dir_recursive(src, dest)
+    } else {
+        std::fs::copy(&source, &destination)
+            .map(|_| ())
+            .map_err(|e| format!("Failed to copy file: {}", e))
+    }
+}
+
+fn copy_dir_recursive(src: &std::path::Path, dest: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dest)
+        .map_err(|e| format!("Failed to create directory: {}", e))?;
+
+    for entry in std::fs::read_dir(src)
+        .map_err(|e| format!("Failed to read directory: {}", e))? 
+    {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+        let entry_path = entry.path();
+        let dest_path = dest.join(entry.file_name());
+
+        if entry_path.is_dir() {
+            copy_dir_recursive(&entry_path, &dest_path)?;
+        } else {
+            std::fs::copy(&entry_path, &dest_path)
+                .map_err(|e| format!("Failed to copy file: {}", e))?;
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn create_file(path: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if path_obj.exists() {
+        return Err(format!("File already exists: {}", path));
+    }
+
+    // Create parent directories if they don't exist
+    if let Some(parent) = path_obj.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directories: {}", e))?;
+    }
+
+    std::fs::File::create(&path)
+        .map(|_| ())
+        .map_err(|e| format!("Failed to create file: {}", e))
+}
+
+#[tauri::command]
+fn create_directory(path: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if path_obj.exists() {
+        return Err(format!("Directory already exists: {}", path));
+    }
+
+    std::fs::create_dir_all(&path)
+        .map_err(|e| format!("Failed to create directory: {}", e))
+}
+
 fn get_sidecar_port() -> u32 {
     option_env!("OPENCODE_PORT")
         .map(|s| s.to_string())
@@ -394,6 +503,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(PinchZoomDisablePlugin)
         .plugin(tauri_plugin_decorum::init())
         .invoke_handler(tauri::generate_handler![
@@ -406,7 +516,12 @@ pub fn run() {
             get_project_root,
             read_directory,
             read_file,
-            write_file
+            write_file,
+            rename_path,
+            delete_path,
+            copy_path,
+            create_file,
+            create_directory
         ])
         .setup(move |app| {
             let app = app.handle().clone();

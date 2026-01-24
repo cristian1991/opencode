@@ -97,7 +97,17 @@ jobs:
         run: |
           FAILED_BRANCHES=""
           
-          for branch in fix/hardware-acceleration-toggle feature/file-explorer-editor; do
+          # Auto-detect all feature/* and fix/* branches
+          BRANCHES=$(git branch -r | grep -E "origin/(feature|fix)/" | sed 's/origin\///' | tr -d ' ')
+          
+          if [ -z "$BRANCHES" ]; then
+            echo "No feature/fix branches found"
+            exit 0
+          fi
+          
+          echo "Found branches: $BRANCHES"
+          
+          for branch in $BRANCHES; do
             echo "Rebasing $branch..."
             git checkout $branch 2>/dev/null || continue
             

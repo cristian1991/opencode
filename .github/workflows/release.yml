@@ -60,9 +60,17 @@ jobs:
       - name: Build CLI sidecar
         run: |
           cd packages/opencode
-          bun run build --single
+          # Build synchronously and wait for completion
+          node -e "const { execSync } = require('child_process'); execSync('bun run build --single', { stdio: 'inherit' });"
+          echo "Build completed, verifying binary..."
+          ls -la dist/opencode-linux-x64/bin/
+          if [ ! -f "dist/opencode-linux-x64/bin/opencode" ]; then
+            echo "ERROR: Binary not found!"
+            exit 1
+          fi
           mkdir -p ../desktop/src-tauri/sidecars
           cp dist/opencode-linux-x64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-x86_64-unknown-linux-gnu
+          ls -la ../desktop/src-tauri/sidecars/
 
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0
@@ -130,13 +138,24 @@ jobs:
       - name: Build CLI sidecar
         run: |
           cd packages/opencode
-          bun run build
-          mkdir -p ../desktop/src-tauri/sidecars
+          # Build all targets synchronously (macOS runners are ARM, need both archs)
+          node -e "const { execSync } = require('child_process'); execSync('bun run build', { stdio: 'inherit' });"
+          echo "Build completed, verifying binaries..."
           if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            cp dist/opencode-darwin-arm64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-aarch64-apple-darwin
+            BINARY_PATH="dist/opencode-darwin-arm64/bin/opencode"
+            SIDECAR_NAME="opencode-cli-aarch64-apple-darwin"
           else
-            cp dist/opencode-darwin-x64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-x86_64-apple-darwin
+            BINARY_PATH="dist/opencode-darwin-x64/bin/opencode"
+            SIDECAR_NAME="opencode-cli-x86_64-apple-darwin"
           fi
+          ls -la $(dirname $BINARY_PATH)/
+          if [ ! -f "$BINARY_PATH" ]; then
+            echo "ERROR: Binary not found at $BINARY_PATH!"
+            exit 1
+          fi
+          mkdir -p ../desktop/src-tauri/sidecars
+          cp "$BINARY_PATH" "../desktop/src-tauri/sidecars/$SIDECAR_NAME"
+          ls -la ../desktop/src-tauri/sidecars/
 
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0
@@ -211,9 +230,17 @@ jobs:
         shell: bash
         run: |
           cd packages/opencode
-          bun run build --single
+          # Build synchronously and wait for completion
+          node -e "const { execSync } = require('child_process'); execSync('bun run build --single', { stdio: 'inherit' });"
+          echo "Build completed, verifying binary..."
+          ls -la dist/opencode-windows-x64/bin/
+          if [ ! -f "dist/opencode-windows-x64/bin/opencode.exe" ]; then
+            echo "ERROR: Binary not found!"
+            exit 1
+          fi
           mkdir -p ../desktop/src-tauri/sidecars
           cp dist/opencode-windows-x64/bin/opencode.exe ../desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+          ls -la ../desktop/src-tauri/sidecars/
 
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0

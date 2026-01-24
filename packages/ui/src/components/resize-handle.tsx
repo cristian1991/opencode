@@ -2,6 +2,10 @@ import { splitProps, type JSX } from "solid-js"
 
 export interface ResizeHandleProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onResize"> {
   direction: "horizontal" | "vertical"
+  /** Which edge of the parent the handle is on. Affects delta calculation direction.
+   * - horizontal: "end" (default, right edge) or "start" (left edge)
+   * - vertical: "start" (default, top edge) or "end" (bottom edge)
+   */
   edge?: "start" | "end"
   size: number
   min: number

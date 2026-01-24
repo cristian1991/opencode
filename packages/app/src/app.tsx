@@ -24,6 +24,7 @@ import { NotificationProvider } from "@/context/notification"
 import { ModelsProvider } from "@/context/models"
 import { DialogProvider } from "@opencode-ai/ui/context/dialog"
 import { CommandProvider } from "@/context/command"
+import { EditorProvider } from "@/context/editor"
 import { LanguageProvider, useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { HighlightsProvider } from "@/context/highlights"
@@ -119,7 +120,9 @@ export function AppInterface(props: { defaultUrl?: string }) {
                         <ModelsProvider>
                           <CommandProvider>
                             <HighlightsProvider>
-                              <Layout>{props.children}</Layout>
+                              <EditorProvider>
+                                <Layout>{props.children}</Layout>
+                              </EditorProvider>
                             </HighlightsProvider>
                           </CommandProvider>
                         </ModelsProvider>

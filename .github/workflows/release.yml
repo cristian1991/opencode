@@ -39,37 +39,17 @@ jobs:
 
   build:
     needs: create-release
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            args: ''
-            target: ''
-          - platform: macos-latest
-            args: '--target aarch64-apple-darwin'
-            target: 'aarch64-apple-darwin'
-          - platform: macos-latest
-            args: '--target x86_64-apple-darwin'
-            target: 'x86_64-apple-darwin'
-          - platform: ubuntu-22.04
-            args: ''
-            target: ''
-
-    runs-on: ${{ matrix.platform }}
+    runs-on: windows-latest
     steps:
-      - name: Disable symlinks for checkout (Windows)
-        if: matrix.platform == 'windows-latest'
+      - name: Disable symlinks for checkout
         run: git config --global core.symlinks false
 
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fix symlinks (Windows)
-        if: matrix.platform == 'windows-latest'
+      - name: Fix symlinks
         shell: pwsh
         run: |
-          # Replace symlink text files with actual content
           $sourceContent = Get-Content "packages/ui/src/custom-elements.d.ts" -Raw
           @("packages/app/src/custom-elements.d.ts", "packages/enterprise/src/custom-elements.d.ts") | ForEach-Object {
             Set-Content -Path $_ -Value $sourceContent -NoNewline
@@ -82,21 +62,12 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
-        
-      - name: Add Rust target (macOS)
-        if: matrix.target != ''
-        run: rustup target add ${{ matrix.target }}
-
-      - name: Install dependencies (Ubuntu)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install dependencies
         run: bun install
 
       - name: Copy fork config
+        shell: bash
         run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
 
       - name: Update version in Cargo.toml
@@ -119,7 +90,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: ${{ matrix.args }}
           projectPath: packages/desktop
 
   publish-release:

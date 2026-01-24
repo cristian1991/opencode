@@ -74,14 +74,6 @@ jobs:
           cp dist/opencode-linux-x64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-x86_64-unknown-linux-gnu
           ls -la ../desktop/src-tauri/sidecars/
 
-      # Fixes AppImage build issues - FUSE doesn't work reliably on GitHub Actions
-      # Can be removed when https://github.com/tauri-apps/tauri/pull/12491 is released
-      - name: Install tauri-cli from portable appimage branch
-        run: |
-          cargo install tauri-cli --git https://github.com/tauri-apps/tauri --branch feat/truly-portable-appimage --force
-          echo "Installed tauri-cli version:"
-          cargo tauri --version
-
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@390cbe447412ced1303d35abe75287949e43437a
         env:
@@ -90,11 +82,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: packages/desktop
-          tauriScript: cargo tauri
           tagName: v${{ steps.get-version.outputs.version }}
           releaseName: v${{ steps.get-version.outputs.version }}
           releaseDraft: true
           prerelease: false
+          args: --verbose
 
   build-macos:
     strategy:

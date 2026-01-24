@@ -31,7 +31,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "appimage", "dmg", "nsis", "app"],
+    "targets": ["deb", "rpm", "dmg", "nsis", "app"],
     "createUpdaterArtifacts": true,
     "externalBin": ["sidecars/opencode-cli"],
     "icon": [

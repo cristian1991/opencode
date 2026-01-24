@@ -240,7 +240,24 @@ jobs:
           fi
           mkdir -p ../desktop/src-tauri/sidecars
           cp dist/opencode-windows-x64/bin/opencode.exe ../desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+          echo "=== Sidecar files in sidecars folder ==="
           ls -la ../desktop/src-tauri/sidecars/
+          echo "=== Sidecar file size ==="
+          du -h ../desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+
+      - name: Verify sidecar before Tauri build
+        shell: bash
+        run: |
+          echo "=== Checking sidecar exists before Tauri build ==="
+          ls -la packages/desktop/src-tauri/sidecars/
+          if [ ! -f "packages/desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe" ]; then
+            echo "ERROR: Sidecar not found before Tauri build!"
+            exit 1
+          fi
+          echo "Sidecar file size:"
+          du -h packages/desktop/src-tauri/sidecars/opencode-cli-x86_64-pc-windows-msvc.exe
+          echo "=== Tauri config externalBin setting ==="
+          cat packages/desktop/src-tauri/tauri.conf.json | grep -A2 externalBin
 
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0
@@ -254,6 +271,15 @@ jobs:
           releaseName: v${{ steps.get-version.outputs.version }}
           releaseDraft: true
           prerelease: false
+          args: --verbose
+
+      - name: Check bundle size
+        shell: bash
+        run: |
+          echo "=== Checking NSIS bundle size ==="
+          find packages/desktop/src-tauri/target -name "*.exe" -type f 2>/dev/null | head -5 | xargs ls -la || echo "No exe files found in target"
+          echo "=== Bundle folder contents ==="
+          ls -la packages/desktop/src-tauri/target/release/bundle/nsis/ 2>/dev/null || echo "No NSIS bundle folder"
 
   publish-release:
     needs: [build-linux, build-macos, build-windows]

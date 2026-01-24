@@ -84,40 +84,143 @@ function defineOpenCodeTheme() {
 function getLanguageFromPath(path: string): string {
   const ext = path.split(".").pop()?.toLowerCase() || ""
   const languageMap: Record<string, string> = {
+    // TypeScript/JavaScript
     ts: "typescript",
     tsx: "typescript",
     js: "javascript",
     jsx: "javascript",
+    mjs: "javascript",
+    cjs: "javascript",
+    // Web
     json: "json",
+    jsonc: "json",
     html: "html",
     htm: "html",
     css: "css",
     scss: "scss",
     less: "less",
+    // Markdown/Docs
     md: "markdown",
+    mdx: "markdown",
+    // Python
     py: "python",
+    pyw: "python",
+    pyi: "python",
+    // Rust
     rs: "rust",
+    // Go
     go: "go",
+    mod: "go",
+    // Java/JVM
     java: "java",
+    kt: "kotlin",
+    kts: "kotlin",
+    scala: "scala",
+    groovy: "groovy",
+    gradle: "groovy",
+    // C/C++
     c: "c",
     cpp: "cpp",
+    cc: "cpp",
+    cxx: "cpp",
     h: "c",
     hpp: "cpp",
+    hxx: "cpp",
+    // C#/.NET (XML-based project files)
     cs: "csharp",
+    csx: "csharp",
+    sln: "xml",
+    csproj: "xml",
+    vbproj: "xml",
+    fsproj: "xml",
+    props: "xml",
+    targets: "xml",
+    nuspec: "xml",
+    resx: "xml",
+    // VB.NET
+    vb: "vb",
+    // F#
+    fs: "fsharp",
+    fsx: "fsharp",
+    fsi: "fsharp",
+    // Ruby
     rb: "ruby",
+    erb: "html",
+    rake: "ruby",
+    gemspec: "ruby",
+    // PHP
     php: "php",
+    // Swift/Objective-C
     swift: "swift",
-    kt: "kotlin",
-    scala: "scala",
+    m: "objective-c",
+    mm: "objective-c",
+    // Shell
     sh: "shell",
     bash: "shell",
     zsh: "shell",
+    fish: "shell",
+    ps1: "powershell",
+    psm1: "powershell",
+    psd1: "powershell",
+    bat: "bat",
+    cmd: "bat",
+    // Config/Data
     yaml: "yaml",
     yml: "yaml",
     toml: "ini",
+    ini: "ini",
+    conf: "ini",
+    cfg: "ini",
+    env: "ini",
+    properties: "ini",
+    // XML variants
     xml: "xml",
+    xsl: "xml",
+    xslt: "xml",
+    xsd: "xml",
+    xaml: "xml",
+    svg: "xml",
+    plist: "xml",
+    config: "xml",
+    // SQL
     sql: "sql",
+    // GraphQL
     graphql: "graphql",
+    gql: "graphql",
+    // Docker
+    dockerfile: "dockerfile",
+    // Lua
+    lua: "lua",
+    // Perl
+    pl: "perl",
+    pm: "perl",
+    // R
+    r: "r",
+    // Clojure
+    clj: "clojure",
+    cljs: "clojure",
+    cljc: "clojure",
+    edn: "clojure",
+    // Elixir/Erlang
+    ex: "elixir",
+    exs: "elixir",
+    erl: "erlang",
+    hrl: "erlang",
+    // Haskell
+    hs: "haskell",
+    lhs: "haskell",
+    // Dart
+    dart: "dart",
+    // Zig
+    zig: "zig",
+    // Nim
+    nim: "nim",
+    // Text/Log
+    txt: "plaintext",
+    log: "plaintext",
+    // Diff/Patch
+    diff: "diff",
+    patch: "diff",
   }
   return languageMap[ext] || "plaintext"
 }
@@ -151,6 +254,9 @@ export function EditorPanel(props: { class?: string }) {
   
   // Flag to ignore content changes when programmatically setting value
   let isSettingContent = false
+  
+  // Flag to ignore file watcher events during save (we know we caused the change)
+  let isSaving = false
   
   // Track the previous tab to save state before switching
   let previousTabPath: string | undefined
@@ -248,6 +354,9 @@ export function EditorPanel(props: { class?: string }) {
         // Only react to modify events
         if (event.type !== "modify") return
         
+        // Ignore changes caused by our own save operation
+        if (isSaving) return
+        
         // Check if this file is still open
         const tab = editorCtx.getTab(filePath)
         if (!tab) return
@@ -330,6 +439,9 @@ export function EditorPanel(props: { class?: string }) {
     const path = editorCtx.activeTab()
     if (!path) return
 
+    // Set flag to ignore file watcher events caused by our own save
+    isSaving = true
+
     try {
       const content = ed.getValue()
       await platform.writeFile(path, content)
@@ -346,6 +458,11 @@ export function EditorPanel(props: { class?: string }) {
       setExternalChange(false)
     } catch (err) {
       console.error("Failed to save file:", err)
+    } finally {
+      // Reset after a delay to ensure watcher event has passed
+      setTimeout(() => {
+        isSaving = false
+      }, 1000)
     }
   }
 

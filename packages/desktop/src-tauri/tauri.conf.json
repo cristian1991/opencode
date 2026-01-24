@@ -1,25 +1,17 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OpenCode Dev",
-  "identifier": "ai.opencode.desktop.dev",
-  "mainBinaryName": "OpenCode",
-  "version": "../package.json",
-  "build": {
-    "beforeDevCommand": "bun run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "bun run build",
-    "frontendDist": "../dist"
-  },
+  "productName": "OpenCode Fork",
+  "identifier": "ai.opencode.desktop.fork",
   "app": {
     "windows": [
       {
         "label": "main",
         "create": false,
-        "title": "OpenCode",
+        "title": "OpenCode Fork",
         "url": "/",
         "decorations": true,
         "dragDropEnabled": false,
-        "zoomHotkeysEnabled": false,
+        "zoomHotkeysEnabled": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 12.0, "y": 18.0 }
@@ -32,25 +24,31 @@
     "macOSPrivateApi": true
   },
   "bundle": {
+    "createUpdaterArtifacts": true,
     "icon": [
-      "icons/dev/32x32.png",
-      "icons/dev/128x128.png",
-      "icons/dev/128x128@2x.png",
-      "icons/dev/icon.icns",
-      "icons/dev/icon.ico"
+      "icons/prod/32x32.png",
+      "icons/prod/128x128.png",
+      "icons/prod/128x128@2x.png",
+      "icons/prod/icon.icns",
+      "icons/prod/icon.ico"
     ],
-    "active": true,
-    "targets": ["deb", "rpm", "dmg", "nsis", "app"],
-    "externalBin": ["sidecars/opencode-cli"],
-    "macOS": {
-      "entitlements": "./entitlements.plist"
-    },
     "windows": {
       "nsis": {
-        "installerIcon": "icons/dev/icon.ico",
-        "headerImage": "assets/nsis-header.bmp",
-        "sidebarImage": "assets/nsis-sidebar.bmp"
+        "installerIcon": "icons/prod/icon.ico"
       }
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/metainfo/ai.opencode.opencode.metainfo.xml": "release/appstream.metainfo.xml"
+        }
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIxQkRBRDMzNDQxQUM4RTYKUldUbXlCcEVNNjI5SVpDN3gzQ1kyTWJzMXdRMUlIc2ovVi9hR2I0cUR3UUVVUU5QSFpMN25iNlcK",
+      "endpoints": ["https://github.com/cristian1991/opencode/releases/latest/download/latest.json"]
     }
   }
 }

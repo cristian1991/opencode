@@ -52,6 +52,11 @@ jobs:
             echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
           fi
 
+      - name: Update version in tauri.conf.json
+        run: |
+          cd packages/desktop/src-tauri
+          jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+
       - name: Build and release with Tauri
         uses: tauri-apps/tauri-action@v0
         env:
@@ -65,7 +70,167 @@ jobs:
           releaseDraft: true
           prerelease: false
 
-  # Temporarily disabled for testing - will re-enable after Linux works
-  # build-windows:
-  # build-macos:
-  # publish-release:
+  build-macos:
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+          - target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './packages/desktop/src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: bun install
+
+      - name: Copy fork config
+        run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
+
+      - name: Get version
+        id: get-version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update version in tauri.conf.json
+        run: |
+          cd packages/desktop/src-tauri
+          jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: packages/desktop
+          tagName: v${{ steps.get-version.outputs.version }}
+          releaseName: v${{ steps.get-version.outputs.version }}
+          releaseDraft: true
+          prerelease: false
+          args: --target ${{ matrix.target }}
+
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Disable symlinks for checkout
+        run: git config --global core.symlinks false
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fix symlinks
+        shell: pwsh
+        run: |
+          $sourceContent = Get-Content "packages/ui/src/custom-elements.d.ts" -Raw
+          @("packages/app/src/custom-elements.d.ts", "packages/enterprise/src/custom-elements.d.ts") | ForEach-Object {
+            Set-Content -Path $_ -Value $sourceContent -NoNewline
+          }
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './packages/desktop/src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: bun install
+
+      - name: Copy fork config
+        shell: bash
+        run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
+
+      - name: Get version
+        id: get-version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update version in tauri.conf.json
+        shell: bash
+        run: |
+          cd packages/desktop/src-tauri
+          cat tauri.conf.json | jq '.version = "${{ steps.get-version.outputs.version }}"' > tmp.json && mv tmp.json tauri.conf.json
+
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: packages/desktop
+          tagName: v${{ steps.get-version.outputs.version }}
+          releaseName: v${{ steps.get-version.outputs.version }}
+          releaseDraft: true
+          prerelease: false
+
+  publish-release:
+    needs: [build-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get version
+        id: get-version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Publish release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: releases } = await github.rest.repos.listReleases({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+            });
+            const release = releases.find(r => r.tag_name === 'v${{ steps.get-version.outputs.version }}');
+            if (release) {
+              await github.rest.repos.updateRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: release.id,
+                draft: false
+              });
+            }

@@ -100,14 +100,16 @@ jobs:
         run: cp packages/desktop/src-tauri/tauri.fork.conf.json packages/desktop/src-tauri/tauri.conf.json
 
       - name: Update version in Cargo.toml
+        shell: bash
         run: |
           cd packages/desktop/src-tauri
           sed -i.bak 's/^version = .*/version = "${{ needs.create-release.outputs.version }}"/' Cargo.toml
 
       - name: Update version in package.json
+        shell: bash
         run: |
           cd packages/desktop
-          bun -e "const pkg = require('./package.json'); pkg.version = '${{ needs.create-release.outputs.version }}'; require('fs').writeFileSync('./package.json', JSON.stringify(pkg, null, 2))"
+          node -e "const fs=require('fs'); const pkg=JSON.parse(fs.readFileSync('package.json')); pkg.version='${{ needs.create-release.outputs.version }}'; fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2))"
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0

@@ -49,15 +49,36 @@ jobs:
         if: steps.rebase-main.outputs.status == 'success'
         run: git push origin main --force
 
-      - name: Trigger release
+      - name: Check if version changed
         if: steps.rebase-main.outputs.status == 'success'
+        id: version-check
+        run: |
+          # Get version from upstream
+          UPSTREAM_VERSION=$(cat packages/desktop/package.json | grep '"version"' | head -1 | sed 's/.*"version": *"\([^"]*\)".*/\1/')
+          echo "Upstream version: $UPSTREAM_VERSION"
+          
+          # Check if we already have a release for this version
+          RELEASE_EXISTS=$(gh release view "v$UPSTREAM_VERSION" --repo ${{ github.repository }} 2>/dev/null && echo "yes" || echo "no")
+          echo "Release exists: $RELEASE_EXISTS"
+          
+          if [ "$RELEASE_EXISTS" = "no" ]; then
+            echo "new_version=true" >> $GITHUB_OUTPUT
+            echo "version=$UPSTREAM_VERSION" >> $GITHUB_OUTPUT
+            echo "🆕 New version detected: $UPSTREAM_VERSION"
+          else
+            echo "new_version=false" >> $GITHUB_OUTPUT
+            echo "⏭️ Version $UPSTREAM_VERSION already released, skipping build"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trigger release
+        if: steps.rebase-main.outputs.status == 'success' && steps.version-check.outputs.new_version == 'true'
         uses: actions/github-script@v7
         with:
           script: |
-            // Get latest upstream version from package.json
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('packages/desktop/package.json', 'utf8'));
-            const version = pkg.version;
+            const version = '${{ steps.version-check.outputs.version }}';
+            console.log(`Triggering release for version ${version}`);
             
             // Trigger release workflow
             await github.rest.actions.createWorkflowDispatch({

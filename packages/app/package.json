@@ -63,6 +63,7 @@
     "ghostty-web": "github:anomalyco/ghostty-web#main",
     "luxon": "catalog:",
     "marked": "catalog:",
+    "monaco-editor": "^0.52.0",
     "marked-shiki": "catalog:",
     "remeda": "catalog:",
     "shiki": "catalog:",

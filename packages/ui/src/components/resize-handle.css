@@ -2,9 +2,18 @@
   position: absolute;
   z-index: 10;
 
+  /* Visible 1px line centered in the handle */
+  &::before {
+    content: "";
+    position: absolute;
+    background-color: var(--border-base);
+  }
+
+  /* Hover highlight */
   &::after {
     content: "";
     position: absolute;
+    background-color: var(--border-weak-base);
     opacity: 0;
     transition: opacity 0.15s ease-in-out;
   }
@@ -27,6 +36,13 @@
       transform: translateX(-50%);
     }
 
+    &::before {
+      width: 1px;
+      inset-block: 0;
+      inset-inline-start: 50%;
+      transform: translateX(-50%);
+    }
+
     &::after {
       width: 3px;
       inset-block: 0;
@@ -42,10 +58,11 @@
     transform: translateY(-50%);
     cursor: row-resize;
 
-    &[data-edge="end"] {
-      inset-block-start: auto;
-      inset-block-end: 0;
-      transform: translateY(50%);
+    &::before {
+      height: 1px;
+      inset-inline: 0;
+      inset-block-start: 50%;
+      transform: translateY(-50%);
     }
 
     &::after {
@@ -53,6 +70,12 @@
       inset-inline: 0;
       inset-block-start: 50%;
       transform: translateY(-50%);
+    }
+
+    &[data-edge="end"] {
+      inset-block-start: auto;
+      inset-block-end: 0;
+      transform: translateY(50%);
     }
   }
 }

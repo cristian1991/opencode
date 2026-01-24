@@ -1,4 +1,21 @@
 // @refresh reload
+import "./webview-zoom"
+import { render } from "solid-js/web"
+import { AppBaseProviders, AppInterface, PlatformProvider, Platform } from "@opencode-ai/app"
+import { open, save } from "@tauri-apps/plugin-dialog"
+import { open as shellOpen } from "@tauri-apps/plugin-shell"
+import { type as ostype } from "@tauri-apps/plugin-os"
+import { check, Update } from "@tauri-apps/plugin-updater"
+import { invoke } from "@tauri-apps/api/core"
+import { getCurrentWindow } from "@tauri-apps/api/window"
+import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification"
+import { relaunch } from "@tauri-apps/plugin-process"
+import { AsyncStorage } from "@solid-primitives/storage"
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
+import { watch, type WatchEvent } from "@tauri-apps/plugin-fs"
+import { Store } from "@tauri-apps/plugin-store"
+import { Splash } from "@opencode-ai/ui/logo"
+import { createSignal, Show, Accessor, JSX, createResource, onMount, onCleanup } from "solid-js"
 
 import {
   ACCEPTED_FILE_EXTENSIONS,
@@ -409,9 +426,98 @@ const createPlatform = (): Platform => {
   }
 }
 
-let menuTrigger = null as null | ((id: string) => void)
-createMenu((id) => {
-  menuTrigger?.(id)
+  // @ts-expect-error
+  fetch: (input, init) => {
+    const pw = password()
+
+    const addHeader = (headers: Headers, password: string) => {
+      headers.append("Authorization", `Basic ${btoa(`opencode:${password}`)}`)
+    }
+
+    if (input instanceof Request) {
+      if (pw) addHeader(input.headers, pw)
+      return tauriFetch(input)
+    } else {
+      const headers = new Headers(init?.headers)
+      if (pw) addHeader(headers, pw)
+      return tauriFetch(input, {
+        ...(init as any),
+        headers: headers,
+      })
+    }
+  },
+
+  getDefaultServerUrl: async () => {
+    const result = await invoke<string | null>("get_default_server_url").catch(() => null)
+    return result
+  },
+
+  setDefaultServerUrl: async (url: string | null) => {
+    await invoke("set_default_server_url", { url })
+  },
+
+  parseMarkdown: async (markdown: string) => {
+    return invoke<string>("parse_markdown_command", { markdown })
+  },
+
+  getProjectRoot: async () => {
+    return invoke<string>("get_project_root")
+  },
+
+  readDirectory: async (path: string) => {
+    return invoke("read_directory", { path })
+  },
+
+  readFile: async (path: string) => {
+    return invoke<string>("read_file", { path })
+  },
+
+  writeFile: async (path: string, contents: string) => {
+    return invoke("write_file", { path, contents })
+  },
+
+  renamePath: async (oldPath: string, newPath: string) => {
+    return invoke("rename_path", { oldPath, newPath })
+  },
+
+  deletePath: async (path: string) => {
+    return invoke("delete_path", { path })
+  },
+
+  copyPath: async (source: string, destination: string) => {
+    return invoke("copy_path", { source, destination })
+  },
+
+  createFile: async (path: string) => {
+    return invoke("create_file", { path })
+  },
+
+  createDirectory: async (path: string) => {
+    return invoke("create_directory", { path })
+  },
+
+  watchFile: async (path: string, callback: (event: { type: "create" | "modify" | "remove" | "rename" | "any"; paths: string[] }) => void) => {
+    const unwatch = await watch(path, (event: WatchEvent) => {
+      // Map Tauri's event type to our simplified type
+      let type: "create" | "modify" | "remove" | "rename" | "any" = "any"
+      if (typeof event.type === "object") {
+        if ("create" in event.type) type = "create"
+        else if ("modify" in event.type) type = "modify"
+        else if ("remove" in event.type) type = "remove"
+        else if ("rename" in event.type) type = "rename"
+      }
+      callback({ type, paths: event.paths })
+    }, { delayMs: 500 })
+    return unwatch
+  },
+
+  getDisableHardwareAcceleration: async () => {
+    return invoke<boolean>("get_disable_hardware_acceleration").catch(() => false)
+  },
+
+  setDisableHardwareAcceleration: async (disable: boolean) => {
+    await invoke("set_disable_hardware_acceleration", { disable })
+  },
 })
 void listenForDeepLinks()
 

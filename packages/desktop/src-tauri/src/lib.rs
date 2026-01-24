@@ -35,32 +35,38 @@ use crate::cli::{sqlite_migration::SqliteMigrationProgress, sync_cli};
 use crate::constants::*;
 use crate::windows::{LoadingWindow, MainWindow};
 
-#[derive(Clone, serde::Serialize, specta::Type, Debug)]
+const SETTINGS_STORE: &str = "opencode.settings.dat";
+const DEFAULT_SERVER_URL_KEY: &str = "defaultServerUrl";
+const DISABLE_GPU_KEY: &str = "disableHardwareAcceleration";
+const MAX_FILE_SIZE: usize = 10 * 1024 * 1024;
+
+#[derive(Clone, serde::Serialize)]
 struct ServerReadyData {
     url: String,
     username: Option<String>,
     password: Option<String>,
 }
 
-#[derive(Clone, Copy, serde::Serialize, specta::Type, Debug)]
-#[serde(tag = "phase", rename_all = "snake_case")]
-enum InitStep {
-    ServerWaiting,
-    SqliteWaiting,
-    Done,
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileSystemEntry {
+    name: String,
+    path: String,
+    is_directory: bool,
 }
 
-#[derive(serde::Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-enum WslPathMode {
-    Windows,
-    Linux,
+fn is_text_file(path: &std::path::Path) -> bool {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let text_extensions = [
+        "txt", "md", "js", "ts", "jsx", "tsx", "json", "html", "css", "scss", "py", "rs", "go", "java",
+        "c", "cpp", "h", "hpp", "cs", "php", "rb", "swift", "kt", "scala", "sh", "bash", "zsh",
+        "fish", "yaml", "yml", "toml", "ini", "cfg", "conf", "xml", "sql", "graphql", "gql",
+        "vue", "svelte", "astro", "liquid", "mustache", "hbs", "handlebars", "twig", "erb",
+    ];
+    text_extensions.contains(&extension) || extension.is_empty()
 }
 
-struct InitState {
-    current: watch::Receiver<InitStep>,
-}
-
+#[derive(Clone)]
 struct ServerState {
     child: Arc<Mutex<Option<CommandChild>>>,
 }
@@ -255,298 +261,236 @@ fn set_display_backend(_app: AppHandle, _backend: LinuxDisplayBackend) -> Result
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-fn check_linux_app(app_name: &str) -> bool {
-    return true;
+#[tauri::command]
+fn get_disable_hardware_acceleration(app: AppHandle) -> Result<bool, String> {
+    let store = app
+        .store(SETTINGS_STORE)
+        .map_err(|e| format!("Failed to open settings store: {}", e))?;
+
+    let value = store.get(DISABLE_GPU_KEY);
+    match value {
+        Some(v) => Ok(v.as_bool().unwrap_or(false)),
+        None => Ok(false),
+    }
 }
 
 #[tauri::command]
-#[specta::specta]
-fn wsl_path(path: String, mode: Option<WslPathMode>) -> Result<String, String> {
-    if !cfg!(windows) {
-        return Ok(path);
+async fn set_disable_hardware_acceleration(app: AppHandle, disable: bool) -> Result<(), String> {
+    let store = app
+        .store(SETTINGS_STORE)
+        .map_err(|e| format!("Failed to open settings store: {}", e))?;
+
+    store.set(DISABLE_GPU_KEY, serde_json::Value::Bool(disable));
+
+    store
+        .save()
+        .map_err(|e| format!("Failed to save settings: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn get_project_root(app: AppHandle) -> Result<String, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to get app data directory: {}", e))?
+        .to_str()
+        .ok_or_else(|| "Invalid path".to_string())
+        .map(|s| s.to_string())
+}
+
+#[tauri::command]
+fn read_directory(path: String) -> Result<Vec<FileSystemEntry>, String> {
+    let path_obj = std::path::Path::new(&path);
+    if !path_obj.exists() || !path_obj.is_dir() {
+        return Err(format!("Directory does not exist: {}", path));
     }
 
-    let flag = match mode.unwrap_or(WslPathMode::Linux) {
-        WslPathMode::Windows => "-w",
-        WslPathMode::Linux => "-u",
-    };
+    let mut entries = Vec::new();
+    let entries_iter = std::fs::read_dir(&path)
+        .map_err(|e| format!("Failed to read directory: {}", e))?;
 
-    let output = if path.starts_with('~') {
-        let suffix = path.strip_prefix('~').unwrap_or("");
-        let escaped = suffix.replace('"', "\\\"");
-        let cmd = format!("wslpath {flag} \"$HOME{escaped}\"");
-        Command::new("wsl")
-            .args(["-e", "sh", "-lc", &cmd])
-            .output()
-            .map_err(|e| format!("Failed to run wslpath: {e}"))?
+    for entry in entries_iter {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+        let entry_path = entry.path();
+        let name = entry.file_name()
+            .to_str()
+            .ok_or_else(|| "Invalid file name".to_string())?
+            .to_string();
+        let is_directory = entry_path.is_dir();
+
+        entries.push(FileSystemEntry {
+            name,
+            path: entry_path.to_string_lossy().to_string(),
+            is_directory,
+        });
+    }
+
+    entries.sort_by(|a, b| {
+        match (a.is_directory, b.is_directory) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.name.cmp(&b.name),
+        }
+    });
+
+    Ok(entries)
+}
+
+#[tauri::command]
+fn read_file(path: String) -> Result<String, String> {
+    let path_obj = std::path::Path::new(&path);
+    if !path_obj.exists() {
+        return Err(format!("File does not exist: {}", path));
+    }
+
+    if !path_obj.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+
+    if !is_text_file(path_obj) {
+        return Err("Binary files are not supported".to_string());
+    }
+
+    let metadata = std::fs::metadata(&path)
+        .map_err(|e| format!("Failed to read file metadata: {}", e))?;
+
+    if metadata.len() > MAX_FILE_SIZE as u64 {
+        return Err("File is too large".to_string());
+    }
+
+    std::fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read file: {}", e))
+}
+
+#[tauri::command]
+fn write_file(path: String, contents: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if !path_obj.exists() {
+        return Err(format!("File does not exist: {}", path));
+    }
+
+    if !path_obj.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+
+    if !is_text_file(path_obj) {
+        return Err("Binary files are not supported".to_string());
+    }
+
+    std::fs::write(&path, contents)
+        .map_err(|e| format!("Failed to write file: {}", e))
+}
+
+#[tauri::command]
+fn rename_path(old_path: String, new_path: String) -> Result<(), String> {
+    let old = std::path::Path::new(&old_path);
+    let new = std::path::Path::new(&new_path);
+
+    if !old.exists() {
+        return Err(format!("Path does not exist: {}", old_path));
+    }
+
+    if new.exists() {
+        return Err(format!("Destination already exists: {}", new_path));
+    }
+
+    std::fs::rename(&old_path, &new_path)
+        .map_err(|e| format!("Failed to rename: {}", e))
+}
+
+#[tauri::command]
+fn delete_path(path: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if !path_obj.exists() {
+        return Err(format!("Path does not exist: {}", path));
+    }
+
+    if path_obj.is_dir() {
+        std::fs::remove_dir_all(&path)
+            .map_err(|e| format!("Failed to delete directory: {}", e))
     } else {
-        Command::new("wsl")
-            .args(["-e", "wslpath", flag, &path])
-            .output()
-            .map_err(|e| format!("Failed to run wslpath: {e}"))?
-    };
+        std::fs::remove_file(&path)
+            .map_err(|e| format!("Failed to delete file: {}", e))
+    }
+}
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        if stderr.is_empty() {
-            return Err("wslpath failed".to_string());
-        }
-        return Err(stderr);
+#[tauri::command]
+fn copy_path(source: String, destination: String) -> Result<(), String> {
+    let src = std::path::Path::new(&source);
+    let dest = std::path::Path::new(&destination);
+
+    if !src.exists() {
+        return Err(format!("Source does not exist: {}", source));
     }
 
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let builder = make_specta_builder();
-
-    #[cfg(debug_assertions)] // <- Only export on non-release builds
-    export_types(&builder);
-
-    #[cfg(all(target_os = "macos", not(debug_assertions)))]
-    let _ = std::process::Command::new("killall")
-        .arg("opencode-cli")
-        .output();
-
-    let mut builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Focus existing window when another instance is launched
-            if let Some(window) = app.get_webview_window(MainWindow::LABEL) {
-                let _ = window.set_focus();
-                let _ = window.unminimize();
-            }
-        }))
-        .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_os::init())
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(window_state_flags())
-                .with_denylist(&[LoadingWindow::LABEL])
-                .build(),
-        )
-        .plugin(tauri_plugin_store::Builder::new().build())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_notification::init())
-        .plugin(crate::window_customizer::PinchZoomDisablePlugin)
-        .plugin(tauri_plugin_decorum::init())
-        .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            let handle = app.handle().clone();
-
-            let log_dir = app
-                .path()
-                .app_log_dir()
-                .expect("failed to resolve app log dir");
-            // Hold the guard in managed state so it lives for the app's lifetime,
-            // ensuring all buffered logs are flushed on shutdown.
-            handle.manage(logging::init(&log_dir));
-
-            builder.mount_events(&handle);
-            tauri::async_runtime::spawn(initialize(handle));
-
-            Ok(())
-        });
-
-    if UPDATER_ENABLED {
-        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    if dest.exists() {
+        return Err(format!("Destination already exists: {}", destination));
     }
 
-    builder
-        .build(tauri::generate_context!())
-        .expect("error while running tauri application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                tracing::info!("Received Exit");
-
-                kill_sidecar(app.clone());
-            }
-        });
+    if src.is_dir() {
+        copy_dir_recursive(src, dest)
+    } else {
+        std::fs::copy(&source, &destination)
+            .map(|_| ())
+            .map_err(|e| format!("Failed to copy file: {}", e))
+    }
 }
 
-fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
-    tauri_specta::Builder::<tauri::Wry>::new()
-        // Then register them (separated by a comma)
-        .commands(tauri_specta::collect_commands![
-            kill_sidecar,
-            cli::install_cli,
-            await_initialization,
-            server::get_default_server_url,
-            server::set_default_server_url,
-            server::get_wsl_config,
-            server::set_wsl_config,
-            get_display_backend,
-            set_display_backend,
-            markdown::parse_markdown_command,
-            check_app_exists,
-            wsl_path,
-            resolve_app_path,
-            open_path
-        ])
-        .events(tauri_specta::collect_events![
-            LoadingWindowComplete,
-            SqliteMigrationProgress
-        ])
-        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
-}
+fn copy_dir_recursive(src: &std::path::Path, dest: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dest)
+        .map_err(|e| format!("Failed to create directory: {}", e))?;
 
-fn export_types(builder: &tauri_specta::Builder<tauri::Wry>) {
-    builder
-        .export(
-            specta_typescript::Typescript::default(),
-            "../src/bindings.ts",
-        )
-        .expect("Failed to export typescript bindings");
-}
-
-#[cfg(test)]
-#[test]
-fn test_export_types() {
-    let builder = make_specta_builder();
-    export_types(&builder);
-}
-
-#[derive(tauri_specta::Event, serde::Deserialize, specta::Type)]
-struct LoadingWindowComplete;
-
-async fn initialize(app: AppHandle) {
-    tracing::info!("Initializing app");
-
-    let (init_tx, init_rx) = watch::channel(InitStep::ServerWaiting);
-
-    setup_app(&app, init_rx);
-    spawn_cli_sync_task(app.clone());
-
-    // Spawn sidecar immediately - credentials are known before health check
-    let port = get_sidecar_port();
-    let hostname = "127.0.0.1";
-    let url = format!("http://{hostname}:{port}");
-    let password = uuid::Uuid::new_v4().to_string();
-
-    tracing::info!("Spawning sidecar on {url}");
-    let (child, health_check) =
-        server::spawn_local_server(app.clone(), hostname.to_string(), port, password.clone());
-
-    // Make sidecar credentials available immediately (before health check completes)
-    let (ready_tx, ready_rx) = oneshot::channel();
-    let _ = ready_tx.send(ServerReadyData {
-        url: url.clone(),
-        username: Some("opencode".to_string()),
-        password: Some(password),
-    });
-    app.manage(SidecarReady(ready_rx.shared()));
-    app.manage(ServerState {
-        child: Arc::new(Mutex::new(Some(child))),
-    });
-
-    let loading_window_complete = event_once_fut::<LoadingWindowComplete>(&app);
-
-    // SQLite migration handling:
-    // We only do this if the sqlite db doesn't exist, and we're expecting the sidecar to create it.
-    // A separate loading window is shown for long migrations.
-    let needs_migration = !sqlite_file_exists();
-    let sqlite_done = needs_migration.then(|| {
-        tracing::info!(
-            path = %opencode_db_path().expect("failed to get db path").display(),
-            "Sqlite file not found, waiting for it to be generated"
-        );
-
-        let (done_tx, done_rx) = oneshot::channel::<()>();
-        let done_tx = Arc::new(Mutex::new(Some(done_tx)));
-
-        let init_tx = init_tx.clone();
-        let id = SqliteMigrationProgress::listen(&app, move |e| {
-            let _ = init_tx.send(InitStep::SqliteWaiting);
-
-            if matches!(e.payload, SqliteMigrationProgress::Done)
-                && let Some(done_tx) = done_tx.lock().unwrap().take()
-            {
-                let _ = done_tx.send(());
-            }
-        });
-
-        let app = app.clone();
-        tokio::spawn(done_rx.map(async move |_| {
-            app.unlisten(id);
-        }))
-    });
-
-    // The loading task waits for SQLite migration (if needed) then for the sidecar health check.
-    // This is only used to drive the loading window progress - the main window is shown immediately.
-    let loading_task = tokio::spawn({
-        async move {
-            if let Some(sqlite_done_rx) = sqlite_done {
-                let _ = sqlite_done_rx.await;
-            }
-
-            // Wait for sidecar to become healthy (for loading window progress)
-            let res = timeout(Duration::from_secs(30), health_check.0).await;
-            match res {
-                Ok(Ok(Ok(()))) => tracing::info!("Sidecar health check OK"),
-                Ok(Ok(Err(e))) => tracing::error!("Sidecar health check failed: {e}"),
-                Ok(Err(e)) => tracing::error!("Sidecar health check task failed: {e}"),
-                Err(_) => tracing::error!("Sidecar health check timed out"),
-            }
-
-            tracing::info!("Loading task finished");
-        }
-    })
-    .map_err(|_| ())
-    .shared();
-
-    // Show loading window for SQLite migrations if they take >1s
-    let loading_window = if needs_migration
-        && timeout(Duration::from_secs(1), loading_task.clone())
-            .await
-            .is_err()
+    for entry in std::fs::read_dir(src)
+        .map_err(|e| format!("Failed to read directory: {}", e))? 
     {
-        tracing::debug!("Loading task timed out, showing loading window");
-        let loading_window = LoadingWindow::create(&app).expect("Failed to create loading window");
-        sleep(Duration::from_secs(1)).await;
-        Some(loading_window)
-    } else {
-        None
-    };
+        let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+        let entry_path = entry.path();
+        let dest_path = dest.join(entry.file_name());
 
-    // Create main window immediately - the web app handles its own loading/health gate
-    MainWindow::create(&app).expect("Failed to create main window");
-
-    let _ = loading_task.await;
-
-    tracing::info!("Loading done, completing initialisation");
-    let _ = init_tx.send(InitStep::Done);
-
-    if loading_window.is_some() {
-        loading_window_complete.await;
-        tracing::info!("Loading window completed");
-    }
-
-    if let Some(loading_window) = loading_window {
-        let _ = loading_window.close();
-    }
-}
-
-fn setup_app(app: &tauri::AppHandle, init_rx: watch::Receiver<InitStep>) {
-    #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
-    app.deep_link().register_all().ok();
-
-    app.manage(InitState { current: init_rx });
-}
-
-fn spawn_cli_sync_task(app: AppHandle) {
-    tokio::spawn(async move {
-        if let Err(e) = sync_cli(app) {
-            tracing::error!("Failed to sync CLI: {e}");
+        if entry_path.is_dir() {
+            copy_dir_recursive(&entry_path, &dest_path)?;
+        } else {
+            std::fs::copy(&entry_path, &dest_path)
+                .map_err(|e| format!("Failed to copy file: {}", e))?;
         }
-    });
+    }
+
+    Ok(())
 }
 
+#[tauri::command]
+fn create_file(path: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if path_obj.exists() {
+        return Err(format!("File already exists: {}", path));
+    }
+
+    // Create parent directories if they don't exist
+    if let Some(parent) = path_obj.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directories: {}", e))?;
+    }
+
+    std::fs::File::create(&path)
+        .map(|_| ())
+        .map_err(|e| format!("Failed to create file: {}", e))
+}
+
+#[tauri::command]
+fn create_directory(path: String) -> Result<(), String> {
+    let path_obj = std::path::Path::new(&path);
+
+    if path_obj.exists() {
+        return Err(format!("Directory already exists: {}", path));
+    }
+
+    std::fs::create_dir_all(&path)
+        .map_err(|e| format!("Failed to create directory: {}", e))
+}
 
 fn get_sidecar_port() -> u32 {
     option_env!("OPENCODE_PORT")
@@ -595,7 +539,334 @@ fn event_once_fut<T: tauri_specta::Event + serde::de::DeserializeOwned>(
     T::once(app, |_| {
         let _ = tx.send(());
     });
-    async {
-        let _ = rx.await;
+
+    child
+}
+
+fn url_is_localhost(url: &reqwest::Url) -> bool {
+    url.host_str().is_some_and(|host| {
+        host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    })
+}
+
+async fn check_server_health(url: &str, password: Option<&str>) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(3));
+
+    if url_is_localhost(&url) {
+        // Some environments set proxy variables (HTTP_PROXY/HTTPS_PROXY/ALL_PROXY) without
+        // excluding loopback. reqwest respects these by default, which can prevent the desktop
+        // app from reaching its own local sidecar server.
+        builder = builder.no_proxy();
+    };
+
+    let Ok(client) = builder.build() else {
+        return false;
+    };
+    let Ok(health_url) = url.join("/global/health") else {
+        return false;
+    };
+
+    let mut req = client.get(health_url);
+
+    if let Some(password) = password {
+        req = req.basic_auth("opencode", Some(password));
+    }
+
+    req.send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let updater_enabled = option_env!("TAURI_SIGNING_PRIVATE_KEY").is_some();
+
+    #[cfg(all(target_os = "macos", not(debug_assertions)))]
+    let _ = std::process::Command::new("killall")
+        .arg("opencode-cli")
+        .output();
+
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            // Focus existing window when another instance is launched
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+                let _ = window.unminimize();
+            }
+        }))
+        .plugin(tauri_plugin_os::init())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        - tauri_plugin_window_state::StateFlags::DECORATIONS,
+                )
+                .build(),
+        )
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(PinchZoomDisablePlugin)
+        .plugin(tauri_plugin_decorum::init())
+        .invoke_handler(tauri::generate_handler![
+            kill_sidecar,
+            install_cli,
+            ensure_server_ready,
+            get_default_server_url,
+            set_default_server_url,
+            get_disable_hardware_acceleration,
+            set_disable_hardware_acceleration,
+            markdown::parse_markdown_command,
+            get_project_root,
+            read_directory,
+            read_file,
+            write_file,
+            rename_path,
+            delete_path,
+            copy_path,
+            create_file,
+            create_directory
+        ])
+        .setup(move |app| {
+            let app = app.handle().clone();
+
+            // Initialize log state
+            app.manage(LogState(Arc::new(Mutex::new(VecDeque::new()))));
+
+            #[cfg(windows)]
+            app.manage(JobObjectState::new());
+
+            let primary_monitor = app.primary_monitor().ok().flatten();
+            let size = primary_monitor
+                .map(|m| m.size().to_logical(m.scale_factor()))
+                .unwrap_or(LogicalSize::new(1920, 1080));
+
+            let config = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .expect("main window config missing");
+
+            // Check if hardware acceleration should be disabled (Windows only)
+            #[cfg(windows)]
+            let disable_gpu = {
+                app.store(SETTINGS_STORE)
+                    .ok()
+                    .and_then(|store| store.get(DISABLE_GPU_KEY))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+            };
+
+            let window_builder = WebviewWindowBuilder::from_config(&app, config)
+                .expect("Failed to create window builder from config")
+                .inner_size(size.width as f64, size.height as f64)
+                .initialization_script(format!(
+                    r#"
+                      window.__OPENCODE__ ??= {{}};
+                      window.__OPENCODE__.updaterEnabled = {updater_enabled};
+                    "#
+                ));
+
+            #[cfg(target_os = "macos")]
+            let window_builder = window_builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true);
+
+            #[cfg(windows)]
+            let window_builder = {
+                let builder = window_builder.decorations(false);
+                if disable_gpu {
+                    println!("Hardware acceleration disabled by user setting");
+                    // Use only --disable-gpu-compositing to avoid breaking JS module loading
+                    // --disable-gpu is too aggressive and can break WebView2 functionality
+                    builder.additional_browser_args("--disable-gpu-compositing")
+                } else {
+                    builder
+                }
+            };
+
+            let window = window_builder.build().expect("Failed to create window");
+
+            #[cfg(windows)]
+            let _ = window.create_overlay_titlebar();
+
+            let (tx, rx) = oneshot::channel();
+            app.manage(ServerState::new(None, rx));
+
+            {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut custom_url = None;
+
+                    if let Some(url) = get_default_server_url(app.clone()).ok().flatten() {
+                        println!("Using desktop-specific custom URL: {url}");
+                        custom_url = Some(url);
+                    }
+
+                    if custom_url.is_none()
+                        && let Some(cli_config) = cli::get_config(&app).await
+                        && let Some(url) = get_server_url_from_config(&cli_config)
+                    {
+                        println!("Using custom server URL from config: {url}");
+                        custom_url = Some(url);
+                    }
+
+                    let res = match setup_server_connection(&app, custom_url).await {
+                        Ok((child, url)) => {
+                            #[cfg(windows)]
+                            if let Some(child) = &child {
+                                let job_state = app.state::<JobObjectState>();
+                                job_state.assign_pid(child.pid());
+                            }
+
+                            app.state::<ServerState>().set_child(child);
+
+                            Ok(url)
+                        }
+                        Err(e) => Err(e),
+                    };
+
+                    let _ = tx.send(res);
+                });
+            }
+
+            {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = sync_cli(app) {
+                        eprintln!("Failed to sync CLI: {e}");
+                    }
+                });
+            }
+
+            Ok(())
+        });
+
+    if updater_enabled {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+
+    builder
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                println!("Received Exit");
+
+                kill_sidecar(app.clone());
+            }
+        });
+}
+
+/// Converts a bind address hostname to a valid URL hostname for connection.
+/// - `0.0.0.0` and `::` are wildcard bind addresses, not valid connect targets
+/// - IPv6 addresses need brackets in URLs (e.g., `::1` -> `[::1]`)
+fn normalize_hostname_for_url(hostname: &str) -> String {
+    // Wildcard bind addresses -> localhost equivalents
+    if hostname == "0.0.0.0" {
+        return "127.0.0.1".to_string();
+    }
+    if hostname == "::" {
+        return "[::1]".to_string();
+    }
+
+    // IPv6 addresses need brackets in URLs
+    if hostname.contains(':') && !hostname.starts_with('[') {
+        return format!("[{}]", hostname);
+    }
+
+    hostname.to_string()
+}
+
+fn get_server_url_from_config(config: &cli::Config) -> Option<String> {
+    let server = config.server.as_ref()?;
+    let port = server.port?;
+    println!("server.port found in OC config: {port}");
+    let hostname = server
+        .hostname
+        .as_ref()
+        .map(|v| normalize_hostname_for_url(v))
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+
+    Some(format!("http://{}:{}", hostname, port))
+}
+
+async fn setup_server_connection(
+    app: &AppHandle,
+    custom_url: Option<String>,
+) -> Result<(Option<CommandChild>, ServerReadyData), String> {
+    if let Some(url) = custom_url {
+        loop {
+            if check_server_health(&url, None).await {
+                println!("Connected to custom server: {}", url);
+                return Ok((
+                    None,
+                    ServerReadyData {
+                        url: url.clone(),
+                        password: None,
+                    },
+                ));
+            }
+
+            const RETRY: &str = "Retry";
+
+            let res = app.dialog()
+              .message(format!("Could not connect to configured server:\n{}\n\nWould you like to retry or start a local server instead?", url))
+              .title("Connection Failed")
+              .buttons(MessageDialogButtons::OkCancelCustom(RETRY.to_string(), "Start Local".to_string()))
+              .blocking_show_with_result();
+
+            match res {
+                MessageDialogResult::Custom(name) if name == RETRY => {
+                    continue;
+                }
+                _ => {
+                    break;
+                }
+            }
+        }
+    }
+
+    let local_port = get_sidecar_port();
+    let hostname = "127.0.0.1";
+    let local_url = format!("http://{hostname}:{local_port}");
+
+    if !check_server_health(&local_url, None).await {
+        let password = uuid::Uuid::new_v4().to_string();
+
+        match spawn_local_server(app, hostname, local_port, &password).await {
+            Ok(child) => Ok((
+                Some(child),
+                ServerReadyData {
+                    url: local_url,
+                    password: Some(password),
+                },
+            )),
+            Err(err) => Err(err),
+        }
+    } else {
+        Ok((
+            None,
+            ServerReadyData {
+                url: local_url,
+                password: None,
+            },
+        ))
     }
 }

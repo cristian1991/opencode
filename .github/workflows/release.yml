@@ -55,6 +55,9 @@ jobs:
             Set-Content -Path $_ -Value $sourceContent -NoNewline
           }
 
+      - name: Install NSIS
+        run: choco install nsis -y
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -90,6 +93,12 @@ jobs:
         run: |
           cd packages/desktop
           bun run tauri build
+
+      - name: List bundle directory (debug)
+        shell: bash
+        run: |
+          echo "=== Bundle directory contents ==="
+          find packages/desktop/src-tauri/target/release/bundle -type f 2>/dev/null || echo "Bundle directory not found"
 
       - name: Upload artifacts to release
         uses: softprops/action-gh-release@v1
@@ -150,6 +159,11 @@ jobs:
           cd packages/desktop
           bun run tauri build -- --target ${{ matrix.target }}
 
+      - name: List bundle directory (debug)
+        run: |
+          echo "=== Bundle directory contents ==="
+          find packages/desktop/src-tauri/target/${{ matrix.target }}/release/bundle -type f 2>/dev/null || echo "Bundle directory not found"
+
       - name: Upload artifacts to release
         uses: softprops/action-gh-release@v1
         with:
@@ -178,7 +192,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
 
       - name: Install JS dependencies
         run: bun install
@@ -203,6 +217,11 @@ jobs:
         run: |
           cd packages/desktop
           bun run tauri build
+
+      - name: List bundle directory (debug)
+        run: |
+          echo "=== Bundle directory contents ==="
+          find packages/desktop/src-tauri/target/release/bundle -type f 2>/dev/null || echo "Bundle directory not found"
 
       - name: Upload artifacts to release
         uses: softprops/action-gh-release@v1

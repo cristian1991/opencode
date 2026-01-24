@@ -130,7 +130,7 @@ jobs:
       - name: Build CLI sidecar
         run: |
           cd packages/opencode
-          bun run build --single
+          bun run build
           mkdir -p ../desktop/src-tauri/sidecars
           if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
             cp dist/opencode-darwin-arm64/bin/opencode ../desktop/src-tauri/sidecars/opencode-cli-aarch64-apple-darwin

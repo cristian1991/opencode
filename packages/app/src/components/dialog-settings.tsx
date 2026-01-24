@@ -52,6 +52,14 @@ export const DialogSettings: Component = () => {
             <div class="flex flex-col gap-1 pl-1 py-1 text-12-medium text-text-weak">
               <span>{language.t("app.name.desktop")}</span>
               <span class="text-11-regular">v{platform.version}</span>
+              <a
+                href="https://github.com/anomalyco/opencode"
+                class="text-10-regular text-text-dimmed hover:text-text-weak transition-colors external-link"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Based on OpenCode
+              </a>
             </div>
           </div>
         </Tabs.List>

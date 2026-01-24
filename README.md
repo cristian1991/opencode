@@ -1,11 +1,16 @@
-> **This is a community fork of [OpenCode](https://github.com/opencode-ai/opencode)** with additional features for the desktop app. Auto-syncs with upstream hourly.
+> **This is a community fork of [OpenCode](https://github.com/anomalyco/opencode)** with additional features for the desktop app.
 >
 > **Extra Features:**
 > - File Explorer panel with full context menu (New File/Folder, Rename, Delete, Copy/Paste)
 > - Monaco Editor for editing files directly in the app
 > - Hardware acceleration toggle for Windows (fixes rendering issues on some GPUs)
 >
-> Download from [Releases](https://github.com/cristian1991/opencode/releases) | [Upstream OpenCode](https://github.com/opencode-ai/opencode)
+> **Auto-Updates:**
+> - The app automatically updates when new versions are available
+> - Fork syncs with upstream hourly and releases new builds automatically
+> - Version numbers match upstream OpenCode releases
+>
+> Download from [Releases](https://github.com/cristian1991/opencode/releases) | [Upstream OpenCode](https://github.com/anomalyco/opencode)
 
 ---
 

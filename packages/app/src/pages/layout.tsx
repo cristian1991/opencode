@@ -2476,7 +2476,7 @@ export default function Layout(props: ParentProps) {
                               edge="end"
                               size={explorerHeight()}
                               min={100}
-                              max={400}
+                              max={800}
                               onResize={setExplorerHeight}
                             />
                           </div>
@@ -2520,7 +2520,7 @@ export default function Layout(props: ParentProps) {
                             edge="end"
                             size={explorerHeight()}
                             min={100}
-                            max={400}
+                            max={800}
                             onResize={setExplorerHeight}
                           />
                         </div>

@@ -1,7 +1,4 @@
-import { Component, Show, createMemo, createResource, onMount, type JSX } from "solid-js"
-import { createStore } from "solid-js/store"
-import { Button } from "@opencode-ai/ui/button"
-import { Icon } from "@opencode-ai/ui/icon"
+import { Component, createMemo, createSignal, Show, type JSX, createResource, onMount } from "solid-js"
 import { Select } from "@opencode-ai/ui/select"
 import { Switch } from "@opencode-ai/ui/switch"
 import { Tooltip } from "@opencode-ai/ui/tooltip"
@@ -10,7 +7,8 @@ import { showToast } from "@opencode-ai/ui/toast"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { useSettings, monoFontFamily } from "@/context/settings"
-import { playSoundById, SOUND_OPTIONS } from "@/utils/sound"
+import { usePlatform } from "@/context/platform"
+import { playSound, SOUND_OPTIONS } from "@/utils/sound"
 import { Link } from "./link"
 import { SettingsList } from "./settings-list"
 
@@ -64,6 +62,7 @@ export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
+  const platform = usePlatform()
 
   onMount(() => {
     void theme.loadThemes()
@@ -564,29 +563,109 @@ export const SettingsGeneral: Component = () => {
               <div class="flex flex-col gap-1">
                 <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.display")}</h3>
 
-                <SettingsList>
-                  <SettingsRow
-                    title={
-                      <div class="flex items-center gap-2">
-                        <span>{language.t("settings.general.row.wayland.title")}</span>
-                        <Tooltip value={language.t("settings.general.row.wayland.tooltip")} placement="top">
-                          <span class="text-text-weak">
-                            <Icon name="help" size="small" />
-                          </span>
-                        </Tooltip>
-                      </div>
-                    }
-                    description={language.t("settings.general.row.wayland.description")}
-                  >
-                    <div data-action="settings-wayland">
-                      <Switch checked={value() === "wayland"} onChange={onChange} />
-                    </div>
-                  </SettingsRow>
-                </SettingsList>
-              </div>
-            )
-          }}
+        {/* Sound effects Section */}
+        <div class="flex flex-col gap-1">
+          <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.sounds")}</h3>
+
+          <div class="bg-surface-raised-base px-4 rounded-lg">
+            <SettingsRow
+              title={language.t("settings.general.sounds.agent.title")}
+              description={language.t("settings.general.sounds.agent.description")}
+            >
+              <Select
+                options={soundOptions}
+                current={soundOptions.find((o) => o.id === settings.sounds.agent())}
+                value={(o) => o.id}
+                label={(o) => language.t(o.label)}
+                onHighlight={(option) => {
+                  if (!option) return
+                  playDemoSound(option.src)
+                }}
+                onSelect={(option) => {
+                  if (!option) return
+                  settings.sounds.setAgent(option.id)
+                  playDemoSound(option.src)
+                }}
+                variant="secondary"
+                size="small"
+                triggerVariant="settings"
+              />
+            </SettingsRow>
+
+            <SettingsRow
+              title={language.t("settings.general.sounds.permissions.title")}
+              description={language.t("settings.general.sounds.permissions.description")}
+            >
+              <Select
+                options={soundOptions}
+                current={soundOptions.find((o) => o.id === settings.sounds.permissions())}
+                value={(o) => o.id}
+                label={(o) => language.t(o.label)}
+                onHighlight={(option) => {
+                  if (!option) return
+                  playDemoSound(option.src)
+                }}
+                onSelect={(option) => {
+                  if (!option) return
+                  settings.sounds.setPermissions(option.id)
+                  playDemoSound(option.src)
+                }}
+                variant="secondary"
+                size="small"
+                triggerVariant="settings"
+              />
+            </SettingsRow>
+
+            <SettingsRow
+              title={language.t("settings.general.sounds.errors.title")}
+              description={language.t("settings.general.sounds.errors.description")}
+            >
+              <Select
+                options={soundOptions}
+                current={soundOptions.find((o) => o.id === settings.sounds.errors())}
+                value={(o) => o.id}
+                label={(o) => language.t(o.label)}
+                onHighlight={(option) => {
+                  if (!option) return
+                  playDemoSound(option.src)
+                }}
+                onSelect={(option) => {
+                  if (!option) return
+                  settings.sounds.setErrors(option.id)
+                  playDemoSound(option.src)
+                }}
+                variant="secondary"
+                size="small"
+                triggerVariant="settings"
+              />
+            </SettingsRow>
+          </div>
+        </div>
+
+        {/* File Editor Section - only show on desktop */}
+        <Show when={platform.readFile}>
+          <div class="flex flex-col gap-1">
+            <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
+
+            <div class="bg-surface-raised-base px-4 rounded-lg">
+              <SettingsRow
+                title={language.t("settings.general.editor.autoReloadBackgroundFiles.title")}
+                description={language.t("settings.general.editor.autoReloadBackgroundFiles.description")}
+              >
+                <Switch
+                  checked={settings.editor.autoReloadBackgroundFiles()}
+                  onChange={(checked) => settings.editor.setAutoReloadBackgroundFiles(checked)}
+                />
+              </SettingsRow>
+            </div>
+          </div>
         </Show>
+
+        {/* Advanced Section - only show on Windows desktop */}
+        <Show when={platform.os === "windows" && platform.getDisableHardwareAcceleration}>
+          <AdvancedSection />
+        </Show>
+
       </div>
     </div>
   )
@@ -606,6 +685,56 @@ const SettingsRow: Component<SettingsRowProps> = (props) => {
         <span class="text-12-regular text-text-weak">{props.description}</span>
       </div>
       <div class="flex w-full justify-end sm:w-auto sm:shrink-0">{props.children}</div>
+    </div>
+  )
+}
+
+const AdvancedSection: Component = () => {
+  const platform = usePlatform()
+  const language = useLanguage()
+  const [disableGpu, setDisableGpu] = createSignal(false)
+  const [needsRestart, setNeedsRestart] = createSignal(false)
+
+  onMount(async () => {
+    if (platform.getDisableHardwareAcceleration) {
+      const value = await platform.getDisableHardwareAcceleration()
+      setDisableGpu(value)
+    }
+  })
+
+  const handleToggle = async (checked: boolean) => {
+    if (platform.setDisableHardwareAcceleration) {
+      await platform.setDisableHardwareAcceleration(checked)
+      setDisableGpu(checked)
+      setNeedsRestart(true)
+    }
+  }
+
+  return (
+    <div class="flex flex-col gap-1">
+      <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.advanced")}</h3>
+
+      <div class="bg-surface-raised-base px-4 rounded-lg">
+        <SettingsRow
+          title={language.t("settings.general.advanced.disableHardwareAcceleration.title")}
+          description={language.t("settings.general.advanced.disableHardwareAcceleration.description")}
+        >
+          <div class="flex items-center gap-2">
+            <Show when={needsRestart()}>
+              <button
+                class="text-12-regular text-text-info hover:underline"
+                onClick={() => platform.restart()}
+              >
+                Restart now
+              </button>
+            </Show>
+            <Switch
+              checked={disableGpu()}
+              onChange={handleToggle}
+            />
+          </div>
+        </SettingsRow>
+      </div>
     </div>
   )
 }

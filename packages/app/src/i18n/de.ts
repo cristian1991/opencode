@@ -47,7 +47,11 @@ export const dict = {
   "command.context.addSelection.description": "Ausgewählte Zeilen aus der aktuellen Datei hinzufügen",
   "command.input.focus": "Eingabefeld fokussieren",
   "command.terminal.toggle": "Terminal umschalten",
+
   "command.fileTree.toggle": "Dateibaum umschalten",
+
+  "command.editor.toggle": "Editor umschalten",
+
   "command.review.toggle": "Überprüfung umschalten",
   "command.terminal.new": "Neues Terminal",
   "command.terminal.new.description": "Neuen Terminal-Tab erstellen",

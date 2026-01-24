@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OpenCode Fork",
+  "productName": "OpenCodeEdit",
   "identifier": "ai.opencode.desktop.fork",
   "build": {
     "beforeDevCommand": "bun run dev",
@@ -13,7 +13,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "OpenCode Fork",
+        "title": "OpenCodeEdit",
         "url": "/",
         "decorations": true,
         "dragDropEnabled": false,
@@ -33,6 +33,7 @@
     "active": true,
     "targets": ["deb", "rpm", "appimage", "dmg", "nsis", "app"],
     "createUpdaterArtifacts": true,
+    "externalBin": ["sidecars/opencode-cli"],
     "icon": [
       "icons/prod/32x32.png",
       "icons/prod/128x128.png",

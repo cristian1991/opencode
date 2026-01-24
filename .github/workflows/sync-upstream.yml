@@ -34,23 +34,23 @@ jobs:
           echo "behind=$BEHIND" >> $GITHUB_OUTPUT
           echo "Commits behind upstream: $BEHIND"
 
-      - name: Attempt merge
-        id: merge
+      - name: Rebase main on upstream
+        id: rebase-main
         if: steps.check.outputs.behind != '0'
         run: |
-          if git merge upstream/dev --no-edit; then
+          if git rebase upstream/dev; then
             echo "status=success" >> $GITHUB_OUTPUT
           else
             echo "status=conflict" >> $GITHUB_OUTPUT
-            git merge --abort
+            git rebase --abort
           fi
 
       - name: Push changes
-        if: steps.merge.outputs.status == 'success'
-        run: git push origin main
+        if: steps.rebase-main.outputs.status == 'success'
+        run: git push origin main --force
 
       - name: Trigger release
-        if: steps.merge.outputs.status == 'success'
+        if: steps.rebase-main.outputs.status == 'success'
         uses: actions/github-script@v7
         with:
           script: |
@@ -70,11 +70,40 @@ jobs:
               }
             });
 
+      - name: Rebase feature branches
+        if: steps.rebase-main.outputs.status == 'success'
+        id: rebase-features
+        run: |
+          FAILED_BRANCHES=""
+          
+          for branch in fix/hardware-acceleration-toggle feature/file-explorer-editor; do
+            echo "Rebasing $branch..."
+            git checkout $branch 2>/dev/null || continue
+            
+            if git rebase upstream/dev; then
+              git push origin $branch --force
+              echo "✅ $branch rebased successfully"
+            else
+              git rebase --abort
+              FAILED_BRANCHES="$FAILED_BRANCHES $branch"
+              echo "❌ $branch has conflicts"
+            fi
+          done
+          
+          git checkout main
+          
+          if [ -n "$FAILED_BRANCHES" ]; then
+            echo "failed=$FAILED_BRANCHES" >> $GITHUB_OUTPUT
+          fi
+
       - name: Create issue on conflict
-        if: steps.merge.outputs.status == 'conflict'
+        if: steps.rebase-main.outputs.status == 'conflict' || steps.rebase-features.outputs.failed != ''
         uses: actions/github-script@v7
         with:
           script: |
+            const failedBranches = '${{ steps.rebase-features.outputs.failed }}'.trim();
+            const mainConflict = '${{ steps.rebase-main.outputs.status }}' === 'conflict';
+            
             const { data: issues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -88,10 +117,22 @@ jobs:
               return;
             }
             
+            let body = 'The automatic sync from upstream `anomalyco/opencode:dev` failed due to merge conflicts.\n\n';
+            
+            if (mainConflict) {
+              body += '**Main branch conflict:**\n```bash\ngit fetch origin && git checkout main\ngit remote add upstream https://github.com/anomalyco/opencode.git || true\ngit fetch upstream dev && git rebase upstream/dev\n# Resolve conflicts, then:\ngit push origin main --force\n```\n\n';
+            }
+            
+            if (failedBranches) {
+              body += `**Feature branch conflicts:**${failedBranches}\n\nRebase manually:\n\`\`\`bash\ngit checkout <branch>\ngit rebase upstream/dev\n# Resolve conflicts, then:\ngit push origin <branch> --force\n\`\`\`\n`;
+            }
+            
+            body += '\nOnce resolved, close this issue.';
+            
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
               title: 'Upstream sync conflict - manual merge required',
-              body: `The automatic sync from upstream \`opencode-ai/opencode:dev\` to \`main\` failed due to merge conflicts.\n\nPlease resolve manually:\n\`\`\`bash\ngit fetch origin\ngit checkout main\ngit pull origin main\ngit remote add upstream https://github.com/opencode-ai/opencode.git || true\ngit fetch upstream dev\ngit merge upstream/dev\n# Resolve conflicts, then:\ngit push origin main\n\`\`\`\n\nOnce resolved, close this issue.`,
+              body: body,
               labels: ['upstream-sync-conflict']
             });

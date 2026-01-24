@@ -22,7 +22,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Add upstream remote
-        run: git remote add upstream https://github.com/opencode-ai/opencode.git
+        run: git remote add upstream https://github.com/anomalyco/opencode.git
 
       - name: Fetch upstream
         run: git fetch upstream dev

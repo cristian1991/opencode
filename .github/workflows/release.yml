@@ -52,10 +52,12 @@ jobs:
             echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
           fi
 
-      - name: Update version in tauri.conf.json
+      - name: Update version in tauri.conf.json and package.json
         run: |
           cd packages/desktop/src-tauri
           jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+          cd ..
+          jq '.version = "${{ steps.get-version.outputs.version }}"' package.json > tmp.json && mv tmp.json package.json
 
       - name: Build CLI sidecar
         run: |
@@ -139,10 +141,12 @@ jobs:
             echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
           fi
 
-      - name: Update version in tauri.conf.json
+      - name: Update version in tauri.conf.json and package.json
         run: |
           cd packages/desktop/src-tauri
           jq '.version = "${{ steps.get-version.outputs.version }}"' tauri.conf.json > tmp.json && mv tmp.json tauri.conf.json
+          cd ..
+          jq '.version = "${{ steps.get-version.outputs.version }}"' package.json > tmp.json && mv tmp.json package.json
 
       - name: Build CLI sidecar
         run: |
@@ -229,11 +233,13 @@ jobs:
             echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
           fi
 
-      - name: Update version in tauri.conf.json
+      - name: Update version in tauri.conf.json and package.json
         shell: bash
         run: |
           cd packages/desktop/src-tauri
           cat tauri.conf.json | jq '.version = "${{ steps.get-version.outputs.version }}"' > tmp.json && mv tmp.json tauri.conf.json
+          cd ..
+          cat package.json | jq '.version = "${{ steps.get-version.outputs.version }}"' > tmp.json && mv tmp.json package.json
 
       - name: Build CLI sidecar
         shell: bash

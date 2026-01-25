@@ -107,7 +107,17 @@ jobs:
           
           echo "Found branches: $BRANCHES"
           
+          # Get list of branches with open PRs to upstream (skip these!)
+          OPEN_PR_BRANCHES=$(gh pr list --repo anomalyco/opencode --state open --json headRefName --jq '.[].headRefName' 2>/dev/null || echo "")
+          echo "Branches with open PRs (will skip): $OPEN_PR_BRANCHES"
+          
           for branch in $BRANCHES; do
+            # Skip branches that have open PRs to upstream
+            if echo "$OPEN_PR_BRANCHES" | grep -q "^${branch}$"; then
+              echo "⏭️ Skipping $branch - has open PR to upstream"
+              continue
+            fi
+            
             echo "Rebasing $branch..."
             git checkout $branch 2>/dev/null || continue
             
@@ -126,6 +136,8 @@ jobs:
           if [ -n "$FAILED_BRANCHES" ]; then
             echo "failed=$FAILED_BRANCHES" >> $GITHUB_OUTPUT
           fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create issue on conflict
         if: steps.rebase-main.outputs.status == 'conflict' || steps.rebase-features.outputs.failed != ''

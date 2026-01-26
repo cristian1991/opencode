@@ -7,7 +7,7 @@
 >
 > **Auto-Updates:**
 > - The app automatically updates when new versions are available
-> - Fork syncs with upstream hourly and releases new builds automatically
+> - Fork syncs with upstream daily and releases new builds automatically
 > - Version numbers match upstream OpenCode releases
 >
 > Download from [Releases](https://github.com/cristian1991/opencode/releases) | [Upstream OpenCode](https://github.com/anomalyco/opencode)

@@ -20,8 +20,8 @@ jobs:
             command: |
               git config --global user.email "bot@opencode.ai"
               git config --global user.name "opencode"
-              bun turbo typecheck
-              bun turbo test
+              bun turbo typecheck --filter=@opencode-ai/app --filter=@opencode-ai/desktop --filter=@opencode-ai/ui --filter=opencode --filter=@opencode-ai/sdk --filter=@opencode-ai/util
+              bun turbo test --filter=@opencode-ai/app --filter=opencode
           - name: windows
             host: windows-latest
             playwright: bunx playwright install

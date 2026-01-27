@@ -2,7 +2,7 @@ name: typecheck
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
 
 jobs:
@@ -15,5 +15,6 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
 
+      # Only typecheck packages we use (skip upstream console packages)
       - name: Run typecheck
-        run: bun typecheck
+        run: bun turbo typecheck --filter=@opencode-ai/app --filter=@opencode-ai/desktop --filter=@opencode-ai/ui --filter=opencode --filter=@opencode-ai/sdk --filter=@opencode-ai/util

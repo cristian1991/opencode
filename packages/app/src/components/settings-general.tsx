@@ -3,7 +3,7 @@ import { Select } from "@opencode-ai/ui/select"
 import { Switch } from "@opencode-ai/ui/switch"
 import { useTheme, type ColorScheme } from "@opencode-ai/ui/theme"
 import { useLanguage } from "@/context/language"
-import { useSettings, monoFontFamily } from "@/context/settings"
+import { useSettings, monoFontFamily, type DiffViewMode } from "@/context/settings"
 import { usePlatform } from "@/context/platform"
 import { playSound, SOUND_OPTIONS } from "@/utils/sound"
 import { Link } from "./link"
@@ -312,23 +312,14 @@ export const SettingsGeneral: Component = () => {
           </div>
         </div>
 
-        {/* File Editor Section - only show on desktop */}
+{/* FORK: Layout Mode Section - only show on desktop */}
         <Show when={platform.readFile}>
-          <div class="flex flex-col gap-1">
-            <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
+          <LayoutModeSection />
+        </Show>
 
-            <div class="bg-surface-raised-base px-4 rounded-lg">
-              <SettingsRow
-                title={language.t("settings.general.editor.autoReloadBackgroundFiles.title")}
-                description={language.t("settings.general.editor.autoReloadBackgroundFiles.description")}
-              >
-                <Switch
-                  checked={settings.editor.autoReloadBackgroundFiles()}
-                  onChange={(checked) => settings.editor.setAutoReloadBackgroundFiles(checked)}
-                />
-              </SettingsRow>
-            </div>
-          </div>
+{/* FORK: File Editor Section - only show on desktop AND in editor layout mode */}
+        <Show when={platform.readFile && settings.general.layoutMode() === "editor"}>
+          <EditorSettingsSection />
         </Show>
 
         {/* Advanced Section - only show on Windows desktop */}
@@ -336,6 +327,115 @@ export const SettingsGeneral: Component = () => {
           <AdvancedSection />
         </Show>
 
+      </div>
+    </div>
+  )
+}
+
+/* FORK: Layout mode section */
+const LayoutModeSection: Component = () => {
+  const language = useLanguage()
+  const settings = useSettings()
+  const platform = usePlatform()
+  const [needsRestart, setNeedsRestart] = createSignal(false)
+
+  const layoutOptions = createMemo(() => [
+    { value: "standard" as const, label: language.t("settings.general.layout.mode.standard") },
+    { value: "editor" as const, label: language.t("settings.general.layout.mode.editor") },
+  ])
+
+  return (
+    <div class="flex flex-col gap-1">
+      <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.layout")}</h3>
+
+      <div class="bg-surface-raised-base px-4 rounded-lg">
+        <SettingsRow
+          title={language.t("settings.general.layout.mode.title")}
+          description={language.t("settings.general.layout.mode.description")}
+        >
+          <div class="flex items-center gap-2">
+            <Show when={needsRestart()}>
+              <button
+                class="text-12-regular text-text-info hover:underline"
+                onClick={() => platform.restart?.()}
+              >
+                Restart now
+              </button>
+            </Show>
+            <Select
+              options={layoutOptions()}
+              current={layoutOptions().find((o) => o.value === settings.general.layoutMode())}
+              value={(o) => o.value}
+              label={(o) => o.label}
+              onSelect={(option) => {
+                if (!option) return
+                settings.general.setLayoutMode(option.value)
+                setNeedsRestart(true)
+              }}
+              variant="secondary"
+              size="small"
+              triggerVariant="settings"
+            />
+          </div>
+        </SettingsRow>
+      </div>
+    </div>
+  )
+}
+
+/* FORK: Editor settings section */
+const EditorSettingsSection: Component = () => {
+  const language = useLanguage()
+  const settings = useSettings()
+
+  const diffViewModeOptions = createMemo(() => [
+    { value: "side-by-side" as const, label: language.t("settings.general.editor.diffViewMode.sideBySide") },
+    { value: "inline" as const, label: language.t("settings.general.editor.diffViewMode.inline") },
+  ])
+
+  return (
+    <div class="flex flex-col gap-1">
+      <h3 class="text-14-medium text-text-strong pb-2">{language.t("settings.general.section.editor")}</h3>
+
+      <div class="bg-surface-raised-base px-4 rounded-lg">
+        {/* Auto-reload background files */}
+        <SettingsRow
+          title={language.t("settings.general.editor.autoReloadBackgroundFiles.title")}
+          description={language.t("settings.general.editor.autoReloadBackgroundFiles.description")}
+        >
+          <Switch
+            checked={settings.editor.autoReloadBackgroundFiles()}
+            onChange={(checked) => settings.editor.setAutoReloadBackgroundFiles(checked)}
+          />
+        </SettingsRow>
+
+        {/* Diff view mode */}
+        <SettingsRow
+          title={language.t("settings.general.editor.diffViewMode.title")}
+          description={language.t("settings.general.editor.diffViewMode.description")}
+        >
+          <Select
+            options={diffViewModeOptions()}
+            current={diffViewModeOptions().find((o) => o.value === settings.editor.diffViewMode())}
+            value={(o) => o.value}
+            label={(o) => o.label}
+            onSelect={(option) => option && settings.editor.setDiffViewMode(option.value)}
+            variant="secondary"
+            size="small"
+            triggerVariant="settings"
+          />
+        </SettingsRow>
+
+        {/* Confirm revert */}
+        <SettingsRow
+          title={language.t("settings.general.editor.confirmRevert.title")}
+          description={language.t("settings.general.editor.confirmRevert.description")}
+        >
+          <Switch
+            checked={settings.editor.confirmRevert()}
+            onChange={(checked) => settings.editor.setConfirmRevert(checked)}
+          />
+        </SettingsRow>
       </div>
     </div>
   )

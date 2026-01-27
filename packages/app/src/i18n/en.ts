@@ -505,6 +505,10 @@ export const dict = {
   "common.delete": "Delete",
   "common.close": "Close",
   "common.edit": "Edit",
+  "common.view": "View",  /* FORK */
+  "common.unsaved": "Unsaved changes",  /* FORK */
+  "ui.sessionReview.clearAll": "Clear all",  /* FORK */
+  "ui.sessionReview.restore": "Restore",  /* FORK */
   "common.loadMore": "Load more",
   "common.key.esc": "ESC",
 
@@ -533,9 +537,24 @@ export const dict = {
   "settings.general.section.sounds": "Sound effects",
   "settings.general.section.editor": "File Editor",
   "settings.general.section.advanced": "Advanced",
+  "settings.general.section.layout": "Layout",  /* FORK */
+
+  /* FORK: Layout mode setting */
+  "settings.general.layout.mode.title": "Layout mode",
+  "settings.general.layout.mode.description": "Choose between standard (upstream) layout or editor layout with file explorer and Monaco editor. Requires restart.",
+  "settings.general.layout.mode.standard": "Standard",
+  "settings.general.layout.mode.editor": "Editor",
 
   "settings.general.editor.autoReloadBackgroundFiles.title": "Auto-reload background files",
   "settings.general.editor.autoReloadBackgroundFiles.description": "Automatically reload inactive tabs when files change on disk (e.g., edited by AI). When off, you'll be prompted to reload or keep your version.",
+  
+  /* FORK: Diff view settings */
+  "settings.general.editor.diffViewMode.title": "Diff view mode",
+  "settings.general.editor.diffViewMode.description": "How to display file differences in the editor",
+  "settings.general.editor.diffViewMode.sideBySide": "Side by side",
+  "settings.general.editor.diffViewMode.inline": "Inline",
+  "settings.general.editor.confirmRevert.title": "Confirm revert",
+  "settings.general.editor.confirmRevert.description": "Show confirmation dialog before reverting or discarding changes",
 
   "settings.general.advanced.disableHardwareAcceleration.title": "Disable hardware acceleration",
   "settings.general.advanced.disableHardwareAcceleration.description": "Disable GPU acceleration for the app. May fix crashes or conflicts with other apps. Requires restart.",
@@ -732,4 +751,31 @@ export const dict = {
   "workspace.reset.archived.one": "1 session will be archived.",
   "workspace.reset.archived.many": "{{count}} sessions will be archived.",
   "workspace.reset.note": "This will reset the workspace to match the default branch.",
+
+  /* FORK: Editor panel translations */
+  "editor.empty": "Select a file to edit",
+  "editor.diff.title": "Diff View",
+  "editor.diff.indicator": "Diff mode",
+  "editor.diff.newFile": "New file",
+  "editor.diff.deletedFile": "Deleted file",
+  "editor.diff.exitButton": "Exit Diff",
+  "editor.diff.revertButton": "Revert Changes",
+  "editor.diff.restoreButton": "Restore File",
+  
+  "editor.externalChange.message": "File changed on disk",
+  "editor.externalChange.viewChanges": "View Changes",
+  "editor.externalChange.keep": "Keep",
+  "editor.externalChange.comparing": "External changes",
+  "editor.externalChange.accept": "Accept Changes",
+  "editor.externalChange.reject": "Keep Mine",
+  
+  "editor.revert.confirm.title": "Revert Changes",
+  "editor.revert.confirm.message": "This will discard AI changes and restore the original file content. This action cannot be undone.",
+  "editor.revert.confirm.button": "Revert",
+  
+  "editor.reload.confirm.title": "Discard Local Changes",
+  "editor.reload.confirm.message": "This will discard your unsaved edits and reload the file from disk. This action cannot be undone.",
+  "editor.reload.confirm.button": "Discard & Reload",
+  
+  "editor.discard.confirm.dontShowAgain": "Don't ask again",
 }

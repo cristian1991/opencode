@@ -302,16 +302,37 @@ fn rename_path(old_path: String, new_path: String) -> Result<(), String> {
 fn delete_path(path: String) -> Result<(), String> {
     let path_obj = std::path::Path::new(&path);
 
-    if !path_obj.exists() {
-        return Err(format!("Path does not exist: {}", path));
+    // FORK: Use rm command on Windows to handle special files like NUL
+    #[cfg(target_os = "windows")]
+    {
+        // Just use rm -rf directly - it works for NUL files and everything else
+        let rm_result = std::process::Command::new("rm")
+            .args(["-rf", &path])
+            .output();
+        
+        match rm_result {
+            Ok(output) if output.status.success() => Ok(()),
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                Err(format!("Failed to delete: {}", stderr))
+            }
+            Err(e) => Err(format!("Failed to run rm: {}", e)),
+        }
     }
 
-    if path_obj.is_dir() {
-        std::fs::remove_dir_all(&path)
-            .map_err(|e| format!("Failed to delete directory: {}", e))
-    } else {
-        std::fs::remove_file(&path)
-            .map_err(|e| format!("Failed to delete file: {}", e))
+    #[cfg(not(target_os = "windows"))]
+    {
+        if !path_obj.exists() {
+            return Err(format!("Path does not exist: {}", path));
+        }
+
+        if path_obj.is_dir() {
+            std::fs::remove_dir_all(&path)
+                .map_err(|e| format!("Failed to delete directory: {}", e))
+        } else {
+            std::fs::remove_file(&path)
+                .map_err(|e| format!("Failed to delete file: {}", e))
+        }
     }
 }
 

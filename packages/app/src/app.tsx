@@ -1,5 +1,5 @@
 import "@/index.css"
-import { ErrorBoundary, Show, lazy, type ParentProps } from "solid-js"
+import { ErrorBoundary, Show, lazy, type ParentProps, Suspense } from "solid-js"
 import { Router, Route, Navigate } from "@solidjs/router"
 import { MetaProvider } from "@solidjs/meta"
 import { Font } from "@opencode-ai/ui/font"
@@ -15,7 +15,7 @@ import { PermissionProvider } from "@/context/permission"
 import { LayoutProvider } from "@/context/layout"
 import { GlobalSDKProvider } from "@/context/global-sdk"
 import { normalizeServerUrl, ServerProvider, useServer } from "@/context/server"
-import { SettingsProvider } from "@/context/settings"
+import { SettingsProvider, useSettings } from "@/context/settings"
 import { TerminalProvider } from "@/context/terminal"
 import { PromptProvider } from "@/context/prompt"
 import { FileProvider } from "@/context/file"
@@ -31,11 +31,47 @@ import { HighlightsProvider } from "@/context/highlights"
 import Layout from "@/pages/layout"
 import DirectoryLayout from "@/pages/directory-layout"
 import { ErrorPage } from "./pages/error"
-import { Suspense } from "solid-js"
+
+/* FORK: Editor mode layout - lazy loaded */
+const LayoutEditor = lazy(() => import("@/pages/layout-editor"))
 
 const Home = lazy(() => import("@/pages/home"))
 const Session = lazy(() => import("@/pages/session"))
+/* FORK: Editor mode session */
+const SessionEditor = lazy(() => import("@/pages/session-editor"))
 const Loading = () => <div class="size-full" />
+
+/* FORK: Layout switcher based on settings */
+function LayoutSwitcher(props: ParentProps) {
+  const settings = useSettings()
+  const isEditorMode = () => settings.ready() && settings.general.layoutMode() === "editor"
+  
+  return (
+    <Show when={settings.ready()} fallback={<Loading />}>
+      <Show when={isEditorMode()} fallback={<Layout>{props.children}</Layout>}>
+        <Suspense fallback={<Loading />}>
+          <LayoutEditor>{props.children}</LayoutEditor>
+        </Suspense>
+      </Show>
+    </Show>
+  )
+}
+
+/* FORK: Session switcher based on settings */
+function SessionSwitcher() {
+  const settings = useSettings()
+  const isEditorMode = () => settings.ready() && settings.general.layoutMode() === "editor"
+  
+  return (
+    <Show when={settings.ready()} fallback={<Loading />}>
+      <Suspense fallback={<Loading />}>
+        <Show when={isEditorMode()} fallback={<Session />}>
+          <SessionEditor />
+        </Show>
+      </Suspense>
+    </Show>
+  )
+}
 
 function UiI18nBridge(props: ParentProps) {
   const language = useLanguage()
@@ -121,7 +157,8 @@ export function AppInterface(props: { defaultUrl?: string }) {
                           <CommandProvider>
                             <HighlightsProvider>
                               <EditorProvider>
-                                <Layout>{props.children}</Layout>
+                                {/* FORK: Use LayoutSwitcher to pick between standard/editor layout */}
+                                <LayoutSwitcher>{props.children}</LayoutSwitcher>
                               </EditorProvider>
                             </HighlightsProvider>
                           </CommandProvider>
@@ -149,10 +186,9 @@ export function AppInterface(props: { defaultUrl?: string }) {
                       <TerminalProvider>
                         <FileProvider>
                           <PromptProvider>
-                            <CommentsProvider>
-                              <Suspense fallback={<Loading />}>
-                                <Session />
-                              </Suspense>
+<CommentsProvider>
+                              {/* FORK: Use SessionSwitcher to pick between standard/editor session */}
+                              <SessionSwitcher />
                             </CommentsProvider>
                           </PromptProvider>
                         </FileProvider>

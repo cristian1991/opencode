@@ -191,6 +191,19 @@ export function ExplorerPanel(props: { onFileOpen: (path: string) => void; class
     })
   })
 
+  // Listen for manual refresh requests (e.g., from editor panel after restore/delete)
+  createEffect(() => {
+    const handleRefresh = () => {
+      refreshTreePreservingState()
+    }
+    
+    window.addEventListener("opencode:refresh-file-tree", handleRefresh)
+    
+    onCleanup(() => {
+      window.removeEventListener("opencode:refresh-file-tree", handleRefresh)
+    })
+  })
+
   async function toggleExpand(item: FileExplorerItem) {
     if (!item.isDirectory) return
 
@@ -334,17 +347,26 @@ export function ExplorerPanel(props: { onFileOpen: (path: string) => void; class
     setDeleteConfirm(item)
   }
 
+const [isDeleting, setIsDeleting] = createSignal(false)
+  const [deleteError, setDeleteError] = createSignal<string | null>(null)
+
   async function confirmDelete() {
     const item = deleteConfirm()
     if (!item || !platform.deletePath) return
 
+    setIsDeleting(true)
+    setDeleteError(null)
+
     try {
       await platform.deletePath(item.path)
       await refreshTreePreservingState()
+      setDeleteConfirm(null)
     } catch (err) {
       console.error("Failed to delete:", err)
+      setDeleteError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setIsDeleting(false)
     }
-    setDeleteConfirm(null)
   }
 
   async function handleCopy(item: FileExplorerItem) {
@@ -705,8 +727,8 @@ export function ExplorerPanel(props: { onFileOpen: (path: string) => void; class
                     >
                       Rename
                     </button>
-                    <button
-                      class="w-full px-3 py-1.5 text-left text-13-regular text-text-critical hover:bg-surface-weak"
+<button
+                      class="w-full px-3 py-1.5 text-left text-13-regular text-text-critical hover:bg-red-500/20 hover:text-red-400 transition-colors"
                       onClick={() => handleDelete(item)}
                     >
                       Delete
@@ -837,7 +859,7 @@ export function ExplorerPanel(props: { onFileOpen: (path: string) => void; class
                 class="fixed inset-0 z-[9998] bg-black/50"
                 onClick={() => setDeleteConfirm(null)}
               />
-              <div 
+<div 
                 class="fixed z-[9999] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg p-4 min-w-[300px] border border-border-base shadow-lg"
                 style={{ "background-color": "#1e1e1e" }}
               >
@@ -846,18 +868,25 @@ export function ExplorerPanel(props: { onFileOpen: (path: string) => void; class
                   Are you sure you want to delete "<span class="text-text-strong">{item().name}</span>"?
                   {item().isDirectory && " This will delete all contents."}
                 </p>
+                <Show when={deleteError()}>
+                  <p class="text-13-regular text-red-400 mb-4 p-2 bg-red-500/10 rounded">
+                    Error: {deleteError()}
+                  </p>
+                </Show>
                 <div class="flex justify-end gap-2">
                   <button
-                    class="px-3 py-1.5 text-13-regular text-text-base hover:bg-surface-weak rounded"
-                    onClick={() => setDeleteConfirm(null)}
+                    class="px-3 py-1.5 text-13-regular text-text-base hover:bg-surface-weak rounded disabled:opacity-50"
+                    onClick={() => { setDeleteConfirm(null); setDeleteError(null) }}
+                    disabled={isDeleting()}
                   >
                     Cancel
                   </button>
                   <button
-                    class="px-3 py-1.5 text-13-regular text-white bg-red-600 hover:bg-red-700 rounded"
+                    class="px-3 py-1.5 text-13-regular text-white bg-red-600 hover:bg-red-700 rounded disabled:opacity-50"
                     onClick={() => confirmDelete()}
+                    disabled={isDeleting()}
                   >
-                    Delete
+                    {isDeleting() ? "Deleting..." : "Delete"}
                   </button>
                 </div>
               </div>

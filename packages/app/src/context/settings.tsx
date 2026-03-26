@@ -18,22 +18,23 @@ export interface SoundSettings {
   errors: string
 }
 
+export type DiffViewMode = "side-by-side" | "inline"
+
 export interface EditorSettings {
   pollInterval: number
   autoReloadBackgroundFiles: boolean
+  diffViewMode: DiffViewMode
+  confirmRevert: boolean
 }
+
+/* FORK: Layout mode setting */
+export type LayoutMode = "standard" | "editor"
 
 export interface Settings {
   general: {
     autoSave: boolean
     releaseNotes: boolean
-    followup: "queue" | "steer"
-    showReasoningSummaries: boolean
-    shellToolPartsExpanded: boolean
-    editToolPartsExpanded: boolean
-  }
-  updates: {
-    startup: boolean
+    layoutMode: LayoutMode  /* FORK */
   }
   appearance: {
     fontSize: number
@@ -52,13 +53,7 @@ const defaultSettings: Settings = {
   general: {
     autoSave: true,
     releaseNotes: true,
-    followup: "steer",
-    showReasoningSummaries: false,
-    shellToolPartsExpanded: true,
-    editToolPartsExpanded: false,
-  },
-  updates: {
-    startup: true,
+    layoutMode: "standard",  /* FORK: Default to upstream layout */
   },
   appearance: {
     fontSize: 14,
@@ -84,6 +79,8 @@ const defaultSettings: Settings = {
   editor: {
     pollInterval: 1000,
     autoReloadBackgroundFiles: true,
+    diffViewMode: "side-by-side" as DiffViewMode,
+    confirmRevert: true,
   },
 }
 
@@ -145,40 +142,14 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setAutoSave(value: boolean) {
           setStore("general", "autoSave", value)
         },
-        releaseNotes: withFallback(() => store.general?.releaseNotes, defaultSettings.general.releaseNotes),
+releaseNotes: createMemo(() => store.general?.releaseNotes ?? defaultSettings.general.releaseNotes),
         setReleaseNotes(value: boolean) {
           setStore("general", "releaseNotes", value)
         },
-        followup: withFallback(() => store.general?.followup, defaultSettings.general.followup),
-        setFollowup(value: "queue" | "steer") {
-          setStore("general", "followup", value)
-        },
-        showReasoningSummaries: withFallback(
-          () => store.general?.showReasoningSummaries,
-          defaultSettings.general.showReasoningSummaries,
-        ),
-        setShowReasoningSummaries(value: boolean) {
-          setStore("general", "showReasoningSummaries", value)
-        },
-        shellToolPartsExpanded: withFallback(
-          () => store.general?.shellToolPartsExpanded,
-          defaultSettings.general.shellToolPartsExpanded,
-        ),
-        setShellToolPartsExpanded(value: boolean) {
-          setStore("general", "shellToolPartsExpanded", value)
-        },
-        editToolPartsExpanded: withFallback(
-          () => store.general?.editToolPartsExpanded,
-          defaultSettings.general.editToolPartsExpanded,
-        ),
-        setEditToolPartsExpanded(value: boolean) {
-          setStore("general", "editToolPartsExpanded", value)
-        },
-      },
-      updates: {
-        startup: withFallback(() => store.updates?.startup, defaultSettings.updates.startup),
-        setStartup(value: boolean) {
-          setStore("updates", "startup", value)
+        /* FORK: Layout mode setting */
+        layoutMode: createMemo(() => store.general?.layoutMode ?? defaultSettings.general.layoutMode),
+        setLayoutMode(value: LayoutMode) {
+          setStore("general", "layoutMode", value)
         },
       },
       appearance: {
@@ -265,6 +236,14 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         autoReloadBackgroundFiles: createMemo(() => store.editor?.autoReloadBackgroundFiles ?? defaultSettings.editor.autoReloadBackgroundFiles),
         setAutoReloadBackgroundFiles(value: boolean) {
           setStore("editor", "autoReloadBackgroundFiles", value)
+        },
+        diffViewMode: createMemo(() => store.editor?.diffViewMode ?? defaultSettings.editor.diffViewMode),
+        setDiffViewMode(value: DiffViewMode) {
+          setStore("editor", "diffViewMode", value)
+        },
+        confirmRevert: createMemo(() => store.editor?.confirmRevert ?? defaultSettings.editor.confirmRevert),
+        setConfirmRevert(value: boolean) {
+          setStore("editor", "confirmRevert", value)
         },
       },
     }

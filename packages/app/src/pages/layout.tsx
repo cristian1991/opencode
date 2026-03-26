@@ -53,9 +53,6 @@ import { playSoundById } from "@/utils/sound"
 import { createAim } from "@/utils/aim"
 import { setNavigate } from "@/utils/notification-click"
 import { Worktree as WorktreeState } from "@/utils/worktree"
-import { ExplorerPanel } from "@/components/explorer-panel"
-import { EditorPanel } from "@/components/editor-panel"
-import { useEditor } from "@/context/editor"
 
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useTheme, type ColorScheme } from "@opencode-ai/ui/theme/context"
@@ -127,8 +124,6 @@ export default function Layout(props: ParentProps) {
   const command = useCommand()
   const theme = useTheme()
   const language = useLanguage()
-  const editorCtx = useEditor()
-  const [editorPanelWidth, setEditorPanelWidth] = createSignal(Math.floor(window.innerWidth * 0.4)) // pixels
   const initialDir = params.dir
   const availableThemeEntries = createMemo(() => Object.entries(theme.themes()))
   const colorSchemeOrder: ColorScheme[] = ["system", "light", "dark"]
@@ -2398,7 +2393,6 @@ export default function Layout(props: ParentProps) {
         </div>
 
         <Show when={expanded()}>
-<<<<<<< HEAD
           <SidebarPanel project={currentProject()} mobile={sidebarProps.mobile} />
         </Show>
       </div>
@@ -2524,28 +2518,12 @@ export default function Layout(props: ParentProps) {
 
         <main
           classList={{
-            "size-full overflow-x-hidden flex items-start contain-strict border-t border-border-weak-base": true,
+            "size-full overflow-x-hidden flex flex-col items-start contain-strict border-t border-border-weak-base": true,
             "xl:border-l xl:rounded-tl-sm": !layout.sidebar.opened(),
           }}
         >
           <Show when={!autoselecting()} fallback={<div class="size-full" />}>
-            <Show when={platform.readFile && editorCtx.panelVisible()}>
-              <div
-                id="editor-panel"
-                class="relative h-full flex-shrink-0 border-r border-border-weak-base"
-                style={{ width: `${editorPanelWidth()}px` }}
-              >
-                <EditorPanel />
-                <ResizeHandle
-                  direction="horizontal"
-                  size={editorPanelWidth()}
-                  min={300}
-                  max={Math.floor(window.innerWidth * 0.7)}
-                  onResize={setEditorPanelWidth}
-                />
-              </div>
-            </Show>
-            <div class="h-full flex-1 min-w-0">{props.children}</div>
+            {props.children}
           </Show>
         </main>
       </div>

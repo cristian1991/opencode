@@ -85,6 +85,15 @@ export type Platform = {
   /** Parse markdown to HTML using native parser (desktop only, returns unprocessed code blocks) */
   parseMarkdown?(markdown: string): Promise<string>
 
+  /** Current desktop webview zoom (desktop only) */
+  webviewZoom?(): number
+
+  /** Check whether a desktop app is available */
+  checkAppExists?(name: string): Promise<boolean> | boolean
+
+  /** Read an image from the clipboard and convert it to a File */
+  readClipboardImage?(): Promise<File | null>
+
   /** Get project root directory (desktop only) */
   getProjectRoot?(): Promise<string>
 

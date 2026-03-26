@@ -1,17 +1,6 @@
-import { createEffect, createMemo, onCleanup, Show } from "solid-js"
-import { createStore } from "solid-js/store"
-import { Portal } from "solid-js/web"
-import { useParams } from "@solidjs/router"
-import { useLayout } from "@/context/layout"
-import { useCommand } from "@/context/command"
-import { useLanguage } from "@/context/language"
-import { useEditor } from "@/context/editor"
-import { usePlatform } from "@/context/platform"
-import { useSync } from "@/context/sync"
-import { useGlobalSDK } from "@/context/global-sdk"
-import { getFilename } from "@opencode-ai/util/path"
-import { base64Decode } from "@opencode-ai/util/encode"
-
+import { AppIcon } from "@opencode-ai/ui/app-icon"
+import { Button } from "@opencode-ai/ui/button"
+import { DropdownMenu } from "@opencode-ai/ui/dropdown-menu"
 import { Icon } from "@opencode-ai/ui/icon"
 import { IconButton } from "@opencode-ai/ui/icon-button"
 import { Keybind } from "@opencode-ai/ui/keybind"
@@ -163,23 +152,20 @@ export function SessionHeader() {
   const hotkey = createMemo(() => command.keybind("file.open"))
   const os = createMemo(() => detectOS(platform))
 
-  const currentSession = createMemo(() => sync.data.session.find((s) => s.id === params.id))
-  const shareEnabled = createMemo(() => sync.data.config.share !== "disabled")
-  // FORK: Editor context for file explorer/editor panel
-  const editorCtx = useEditor()
-  // Editor is only effectively visible when file system is supported
-  const editorEffectivelyVisible = createMemo(() => editorCtx.panelVisible() && !!platform.readFile)
-  // END FORK
-  const showShare = createMemo(() => shareEnabled() && !!currentSession())
-  const showReview = createMemo(() => !!currentSession())
-  const sessionKey = createMemo(() => `${params.dir}${params.id ? "/" + params.id : ""}`)
-  const view = createMemo(() => layout.view(sessionKey))
+  const [exists, setExists] = createStore<Partial<Record<OpenApp, boolean>>>({
+    finder: true,
+  })
 
-  const [state, setState] = createStore({
-    share: false,
-    unshare: false,
-    copied: false,
-    timer: undefined as number | undefined,
+  const apps = createMemo(() => {
+    if (os() === "macos") return MAC_APPS
+    if (os() === "windows") return WINDOWS_APPS
+    return LINUX_APPS
+  })
+
+  const fileManager = createMemo(() => {
+    if (os() === "macos") return { label: "session.header.open.finder", icon: "finder" as const }
+    if (os() === "windows") return { label: "session.header.open.fileExplorer", icon: "file-explorer" as const }
+    return { label: "session.header.open.fileManager", icon: "finder" as const }
   })
 
   createEffect(() => {
@@ -284,74 +270,30 @@ export function SessionHeader() {
       <Show when={centerMount()}>
         {(mount) => (
           <Portal mount={mount()}>
-            {/* FORK: Added editor toggle next to search for center positioning */}
-            <div class="hidden md:flex items-center gap-2">
-              <button
-                type="button"
-                class="flex w-[320px] p-1 pl-1.5 items-center gap-2 justify-between rounded-md border border-border-weak-base bg-surface-raised-base transition-colors cursor-default hover:bg-surface-raised-base-hover focus-visible:bg-surface-raised-base-hover active:bg-surface-raised-base-active"
-                onClick={() => command.trigger("file.open")}
-                aria-label={language.t("session.header.searchFiles")}
-              >
-                <div class="flex min-w-0 flex-1 items-center gap-2 overflow-visible">
-                  <Icon name="magnifying-glass" size="normal" class="icon-base shrink-0" />
-                  <span class="flex-1 min-w-0 text-14-regular text-text-weak truncate h-4.5 flex items-center">
-                    {language.t("session.header.search.placeholder", { project: name() })}
-                  </span>
-                </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="small"
+              class="hidden md:flex w-[240px] max-w-full min-w-0 items-center gap-2 justify-between rounded-md border border-border-weak-base bg-surface-panel shadow-none cursor-default"
+              onClick={() => command.trigger("file.open")}
+              aria-label={language.t("session.header.searchFiles")}
+            >
+              <div class="flex min-w-0 flex-1 items-center overflow-visible">
+                <span class="flex-1 min-w-0 text-12-regular text-text-weak truncate text-left">
+                  {language.t("session.header.search.placeholder", {
+                    project: name(),
+                  })}
+                </span>
+              </div>
 
-                <Show when={hotkey()}>{(keybind) => <Keybind class="shrink-0">{keybind()}</Keybind>}</Show>
-              </button>
-              <Show when={platform.readFile}>
-                <TooltipKeybind
-                  title={language.t("command.editor.toggle")}
-                  keybind={command.keybind("editor.toggle")}
-                >
-                  <Button
-                    variant="ghost"
-                    class="group/editor-toggle size-6 p-0"
-                    onClick={() => editorCtx.toggle()}
-                    aria-label={language.t("command.editor.toggle")}
-                    aria-expanded={editorCtx.panelVisible()}
-                    aria-controls="editor-panel"
-                  >
-                    <div class="relative flex items-center justify-center size-4 [&>*]:absolute [&>*]:inset-0">
-                      <Icon
-                        size="small"
-                        name={
-                          editorEffectivelyVisible()
-                            ? layout.sidebar.opened()
-                              ? "layout-center-full"
-                              : "layout-center-left-full"
-                            : layout.sidebar.opened()
-                              ? "layout-center"
-                              : "layout-center-left"
-                        }
-                        class="group-hover/editor-toggle:hidden"
-                      />
-                      <Icon
-                        size="small"
-                        name={layout.sidebar.opened() ? "layout-center-partial" : "layout-center-left-partial"}
-                        class="hidden group-hover/editor-toggle:inline-block"
-                      />
-                      <Icon
-                        size="small"
-                        name={
-                          editorEffectivelyVisible()
-                            ? layout.sidebar.opened()
-                              ? "layout-center"
-                              : "layout-center-left"
-                            : layout.sidebar.opened()
-                              ? "layout-center-full"
-                              : "layout-center-left-full"
-                        }
-                        class="hidden group-active/editor-toggle:inline-block"
-                      />
-                    </div>
-                  </Button>
-                </TooltipKeybind>
+              <Show when={hotkey()}>
+                {(keybind) => (
+                  <Keybind class="shrink-0 !border-0 !bg-transparent !shadow-none px-0 text-text-weaker">
+                    {keybind()}
+                  </Keybind>
+                )}
               </Show>
-            </div>
-            {/* END FORK */}
+            </Button>
           </Portal>
         )}
       </Show>
@@ -491,67 +433,27 @@ export function SessionHeader() {
                     <Icon size="small" name={view().terminal.opened() ? "terminal-active" : "terminal"} />
                   </Button>
                 </TooltipKeybind>
-              </div>
-              {/* FORK: Review toggle with editor-aware icons (top-right quarter when editor visible) */}
-              <div class="hidden md:block shrink-0">
-                <TooltipKeybind title={language.t("command.review.toggle")} keybind={command.keybind("review.toggle")}>
-                  <Button
-                    variant="ghost"
-                    class="group/review-toggle size-6 p-0"
-                    onClick={() => view().reviewPanel.toggle()}
-                    aria-label={language.t("command.review.toggle")}
-                    aria-expanded={view().reviewPanel.opened()}
-                    aria-controls="review-panel"
-                    tabIndex={showReview() ? 0 : -1}
+
+                <div class="hidden md:flex items-center gap-1 shrink-0">
+                  <TooltipKeybind
+                    title={language.t("command.review.toggle")}
+                    keybind={command.keybind("review.toggle")}
                   >
-                    <div class="relative flex items-center justify-center size-4 [&>*]:absolute [&>*]:inset-0">
-                      <Icon
-                        size="small"
-                        name={
-                          view().reviewPanel.opened()
-                            ? editorEffectivelyVisible()
-                              ? "layout-top-right-full"
-                              : "layout-right-full"
-                            : editorEffectivelyVisible()
-                              ? "layout-top-right"
-                              : "layout-right"
-                        }
-                        class="group-hover/review-toggle:hidden"
-                      />
-                      <Icon
-                        size="small"
-                        name={editorEffectivelyVisible() ? "layout-top-right-partial" : "layout-right-partial"}
-                        class="hidden group-hover/review-toggle:inline-block"
-                      />
-                      <Icon
-                        size="small"
-                        name={
-                          view().reviewPanel.opened()
-                            ? editorEffectivelyVisible()
-                              ? "layout-top-right"
-                              : "layout-right"
-                            : editorEffectivelyVisible()
-                              ? "layout-top-right-full"
-                              : "layout-right-full"
-                        }
-                        class="hidden group-active/review-toggle:inline-block"
-                      />
-                    </div>
-                  </Button>
-                </TooltipKeybind>
-              </div>
-              <div class="hidden md:block shrink-0">
-                <Tooltip value="Toggle file tree" placement="bottom">
-                  <Button
-                    variant="ghost"
-                    class="group/file-tree-toggle size-6 p-0"
-                    onClick={() => {
-                      const opening = !layout.fileTree.opened()
-                      if (opening && !view().reviewPanel.opened()) view().reviewPanel.open()
-                      layout.fileTree.toggle()
-                    }}
-                    aria-label="Toggle file tree"
-                    aria-expanded={layout.fileTree.opened()}
+                    <Button
+                      variant="ghost"
+                      class="group/review-toggle titlebar-icon w-8 h-6 p-0 box-border"
+                      onClick={() => view().reviewPanel.toggle()}
+                      aria-label={language.t("command.review.toggle")}
+                      aria-expanded={view().reviewPanel.opened()}
+                      aria-controls="review-panel"
+                    >
+                      <Icon size="small" name={view().reviewPanel.opened() ? "review-active" : "review"} />
+                    </Button>
+                  </TooltipKeybind>
+
+                  <TooltipKeybind
+                    title={language.t("command.fileTree.toggle")}
+                    keybind={command.keybind("fileTree.toggle")}
                   >
                     <Button
                       variant="ghost"
@@ -575,7 +477,6 @@ export function SessionHeader() {
                   </TooltipKeybind>
                 </div>
               </div>
-              {/* END FORK */}
             </div>
           </Portal>
         )}

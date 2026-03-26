@@ -1,6 +1,6 @@
-import { createStore, reconcile } from "solid-js/store"
-import { createEffect, createMemo } from "solid-js"
 import { createSimpleContext } from "@opencode-ai/ui/context"
+import { createEffect, createMemo } from "solid-js"
+import { createStore, reconcile } from "solid-js/store"
 import { persisted } from "@/utils/persist"
 
 export interface NotificationSettings {
@@ -19,6 +19,7 @@ export interface SoundSettings {
 }
 
 export type DiffViewMode = "side-by-side" | "inline"
+export type LayoutMode = "standard" | "editor"
 
 export interface EditorSettings {
   pollInterval: number
@@ -27,14 +28,18 @@ export interface EditorSettings {
   confirmRevert: boolean
 }
 
-/* FORK: Layout mode setting */
-export type LayoutMode = "standard" | "editor"
-
 export interface Settings {
   general: {
     autoSave: boolean
     releaseNotes: boolean
-    layoutMode: LayoutMode  /* FORK */
+    followup: "queue" | "steer"
+    showReasoningSummaries: boolean
+    shellToolPartsExpanded: boolean
+    editToolPartsExpanded: boolean
+    layoutMode: LayoutMode
+  }
+  updates: {
+    startup: boolean
   }
   appearance: {
     fontSize: number
@@ -49,11 +54,18 @@ export interface Settings {
   editor: EditorSettings
 }
 
-const defaultSettings: Settings = {
+const defaults: Settings = {
   general: {
     autoSave: true,
     releaseNotes: true,
-    layoutMode: "standard",  /* FORK: Default to upstream layout */
+    followup: "steer",
+    showReasoningSummaries: false,
+    shellToolPartsExpanded: true,
+    editToolPartsExpanded: false,
+    layoutMode: "standard",
+  },
+  updates: {
+    startup: true,
   },
   appearance: {
     fontSize: 14,
@@ -79,7 +91,7 @@ const defaultSettings: Settings = {
   editor: {
     pollInterval: 1000,
     autoReloadBackgroundFiles: true,
-    diffViewMode: "side-by-side" as DiffViewMode,
+    diffViewMode: "side-by-side",
     confirmRevert: true,
   },
 }
@@ -92,7 +104,7 @@ const monoFonts: Record<string, string> = {
   "cascadia-code": `"Cascadia Code Nerd Font", "Cascadia Code NF", "Cascadia Mono NF", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
   "fira-code": `"Fira Code Nerd Font", "FiraMono Nerd Font", "FiraMono Nerd Font Mono", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
   hack: `"Hack Nerd Font", "Hack Nerd Font Mono", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
-  inconsolata: `"Inconsolata Nerd Font", "Inconsolata Nerd Font Mono","IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
+  inconsolata: `"Inconsolata Nerd Font", "Inconsolata Nerd Font Mono", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
   "intel-one-mono": `"Intel One Mono Nerd Font", "IntoneMono Nerd Font", "IntoneMono Nerd Font Mono", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
   iosevka: `"Iosevka Nerd Font", "Iosevka Nerd Font Mono", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
   "jetbrains-mono": `"JetBrains Mono Nerd Font", "JetBrainsMono Nerd Font Mono", "JetBrainsMonoNL Nerd Font", "JetBrainsMonoNL Nerd Font Mono", "IBM Plex Mono", "IBM Plex Mono Fallback", ${monoFallback}`,
@@ -104,11 +116,11 @@ const monoFonts: Record<string, string> = {
 }
 
 export function monoFontFamily(font: string | undefined) {
-  return monoFonts[font ?? defaultSettings.appearance.font] ?? monoFonts[defaultSettings.appearance.font]
+  return monoFonts[font ?? defaults.appearance.font] ?? monoFonts[defaults.appearance.font]
 }
 
-function withFallback<T>(read: () => T | undefined, fallback: T) {
-  return createMemo(() => read() ?? fallback)
+function fallback<T>(read: () => T | undefined, init: T) {
+  return createMemo(() => read() ?? init)
 }
 
 let font: Promise<typeof import("@opencode-ai/ui/font-loader")> | undefined
@@ -121,12 +133,12 @@ function loadFont() {
 export const { use: useSettings, provider: SettingsProvider } = createSimpleContext({
   name: "Settings",
   init: () => {
-    const [store, setStore, _, ready] = persisted("settings.v3", createStore<Settings>(defaultSettings))
+    const [store, setStore, _, ready] = persisted("settings.v3", createStore<Settings>(defaults))
 
     createEffect(() => {
       if (typeof document === "undefined") return
-      const id = store.appearance?.font ?? defaultSettings.appearance.font
-      if (id !== defaultSettings.appearance.font) {
+      const id = store.appearance?.font ?? defaults.appearance.font
+      if (id !== defaults.appearance.font) {
         void loadFont().then((x) => x.ensureMonoFont(id))
       }
       document.documentElement.style.setProperty("--font-family-mono", monoFontFamily(id))
@@ -138,26 +150,56 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         return store
       },
       general: {
-        autoSave: withFallback(() => store.general?.autoSave, defaultSettings.general.autoSave),
+        autoSave: fallback(() => store.general?.autoSave, defaults.general.autoSave),
         setAutoSave(value: boolean) {
           setStore("general", "autoSave", value)
         },
-releaseNotes: createMemo(() => store.general?.releaseNotes ?? defaultSettings.general.releaseNotes),
+        releaseNotes: fallback(() => store.general?.releaseNotes, defaults.general.releaseNotes),
         setReleaseNotes(value: boolean) {
           setStore("general", "releaseNotes", value)
         },
-        /* FORK: Layout mode setting */
-        layoutMode: createMemo(() => store.general?.layoutMode ?? defaultSettings.general.layoutMode),
+        followup: fallback(() => store.general?.followup, defaults.general.followup),
+        setFollowup(value: "queue" | "steer") {
+          setStore("general", "followup", value)
+        },
+        showReasoningSummaries: fallback(
+          () => store.general?.showReasoningSummaries,
+          defaults.general.showReasoningSummaries,
+        ),
+        setShowReasoningSummaries(value: boolean) {
+          setStore("general", "showReasoningSummaries", value)
+        },
+        shellToolPartsExpanded: fallback(
+          () => store.general?.shellToolPartsExpanded,
+          defaults.general.shellToolPartsExpanded,
+        ),
+        setShellToolPartsExpanded(value: boolean) {
+          setStore("general", "shellToolPartsExpanded", value)
+        },
+        editToolPartsExpanded: fallback(
+          () => store.general?.editToolPartsExpanded,
+          defaults.general.editToolPartsExpanded,
+        ),
+        setEditToolPartsExpanded(value: boolean) {
+          setStore("general", "editToolPartsExpanded", value)
+        },
+        layoutMode: fallback(() => store.general?.layoutMode, defaults.general.layoutMode),
         setLayoutMode(value: LayoutMode) {
           setStore("general", "layoutMode", value)
         },
       },
+      updates: {
+        startup: fallback(() => store.updates?.startup, defaults.updates.startup),
+        setStartup(value: boolean) {
+          setStore("updates", "startup", value)
+        },
+      },
       appearance: {
-        fontSize: withFallback(() => store.appearance?.fontSize, defaultSettings.appearance.fontSize),
+        fontSize: fallback(() => store.appearance?.fontSize, defaults.appearance.fontSize),
         setFontSize(value: number) {
           setStore("appearance", "fontSize", value)
         },
-        font: withFallback(() => store.appearance?.font, defaultSettings.appearance.font),
+        font: fallback(() => store.appearance?.font, defaults.appearance.font),
         setFont(value: string) {
           setStore("appearance", "font", value)
         },
@@ -168,9 +210,9 @@ releaseNotes: createMemo(() => store.general?.releaseNotes ?? defaultSettings.ge
           setStore("keybinds", action, keybind)
         },
         reset(action: string) {
-          setStore("keybinds", (current) => {
-            if (!Object.prototype.hasOwnProperty.call(current, action)) return current
-            const next = { ...current }
+          setStore("keybinds", (cur) => {
+            if (!Object.prototype.hasOwnProperty.call(cur, action)) return cur
+            const next = { ...cur }
             delete next[action]
             return next
           })
@@ -180,68 +222,68 @@ releaseNotes: createMemo(() => store.general?.releaseNotes ?? defaultSettings.ge
         },
       },
       permissions: {
-        autoApprove: withFallback(() => store.permissions?.autoApprove, defaultSettings.permissions.autoApprove),
+        autoApprove: fallback(() => store.permissions?.autoApprove, defaults.permissions.autoApprove),
         setAutoApprove(value: boolean) {
           setStore("permissions", "autoApprove", value)
         },
       },
       notifications: {
-        agent: withFallback(() => store.notifications?.agent, defaultSettings.notifications.agent),
+        agent: fallback(() => store.notifications?.agent, defaults.notifications.agent),
         setAgent(value: boolean) {
           setStore("notifications", "agent", value)
         },
-        permissions: withFallback(() => store.notifications?.permissions, defaultSettings.notifications.permissions),
+        permissions: fallback(() => store.notifications?.permissions, defaults.notifications.permissions),
         setPermissions(value: boolean) {
           setStore("notifications", "permissions", value)
         },
-        errors: withFallback(() => store.notifications?.errors, defaultSettings.notifications.errors),
+        errors: fallback(() => store.notifications?.errors, defaults.notifications.errors),
         setErrors(value: boolean) {
           setStore("notifications", "errors", value)
         },
       },
       sounds: {
-        agentEnabled: withFallback(() => store.sounds?.agentEnabled, defaultSettings.sounds.agentEnabled),
+        agentEnabled: fallback(() => store.sounds?.agentEnabled, defaults.sounds.agentEnabled),
         setAgentEnabled(value: boolean) {
           setStore("sounds", "agentEnabled", value)
         },
-        agent: withFallback(() => store.sounds?.agent, defaultSettings.sounds.agent),
+        agent: fallback(() => store.sounds?.agent, defaults.sounds.agent),
         setAgent(value: string) {
           setStore("sounds", "agent", value)
         },
-        permissionsEnabled: withFallback(
-          () => store.sounds?.permissionsEnabled,
-          defaultSettings.sounds.permissionsEnabled,
-        ),
+        permissionsEnabled: fallback(() => store.sounds?.permissionsEnabled, defaults.sounds.permissionsEnabled),
         setPermissionsEnabled(value: boolean) {
           setStore("sounds", "permissionsEnabled", value)
         },
-        permissions: withFallback(() => store.sounds?.permissions, defaultSettings.sounds.permissions),
+        permissions: fallback(() => store.sounds?.permissions, defaults.sounds.permissions),
         setPermissions(value: string) {
           setStore("sounds", "permissions", value)
         },
-        errorsEnabled: withFallback(() => store.sounds?.errorsEnabled, defaultSettings.sounds.errorsEnabled),
+        errorsEnabled: fallback(() => store.sounds?.errorsEnabled, defaults.sounds.errorsEnabled),
         setErrorsEnabled(value: boolean) {
           setStore("sounds", "errorsEnabled", value)
         },
-        errors: withFallback(() => store.sounds?.errors, defaultSettings.sounds.errors),
+        errors: fallback(() => store.sounds?.errors, defaults.sounds.errors),
         setErrors(value: string) {
           setStore("sounds", "errors", value)
         },
       },
       editor: {
-        pollInterval: createMemo(() => store.editor?.pollInterval ?? defaultSettings.editor.pollInterval),
+        pollInterval: fallback(() => store.editor?.pollInterval, defaults.editor.pollInterval),
         setPollInterval(value: number) {
           setStore("editor", "pollInterval", value)
         },
-        autoReloadBackgroundFiles: createMemo(() => store.editor?.autoReloadBackgroundFiles ?? defaultSettings.editor.autoReloadBackgroundFiles),
+        autoReloadBackgroundFiles: fallback(
+          () => store.editor?.autoReloadBackgroundFiles,
+          defaults.editor.autoReloadBackgroundFiles,
+        ),
         setAutoReloadBackgroundFiles(value: boolean) {
           setStore("editor", "autoReloadBackgroundFiles", value)
         },
-        diffViewMode: createMemo(() => store.editor?.diffViewMode ?? defaultSettings.editor.diffViewMode),
+        diffViewMode: fallback(() => store.editor?.diffViewMode, defaults.editor.diffViewMode),
         setDiffViewMode(value: DiffViewMode) {
           setStore("editor", "diffViewMode", value)
         },
-        confirmRevert: createMemo(() => store.editor?.confirmRevert ?? defaultSettings.editor.confirmRevert),
+        confirmRevert: fallback(() => store.editor?.confirmRevert, defaults.editor.confirmRevert),
         setConfirmRevert(value: boolean) {
           setStore("editor", "confirmRevert", value)
         },

@@ -14,7 +14,7 @@ import { Tooltip, TooltipKeybind } from "@opencode-ai/ui/tooltip"
 import { DiffChanges } from "@opencode-ai/ui/diff-changes"
 import { ResizeHandle } from "@opencode-ai/ui/resize-handle"
 import { Tabs } from "@opencode-ai/ui/tabs"
-import { useCodeComponent } from "@opencode-ai/ui/context/code"
+import { useFileComponent } from "@opencode-ai/ui/context/file"
 import { LineComment as LineCommentView, LineCommentEditor } from "@opencode-ai/ui/line-comment"
 import { SessionTurn } from "@opencode-ai/ui/session-turn"
 import { BasicTool } from "@opencode-ai/ui/basic-tool"
@@ -58,6 +58,7 @@ import {
   NewSessionView,
 } from "@/components/session"
 import { usePlatform } from "@/context/platform"
+import { useSettings } from "@/context/settings"
 import { useEditor, type DiffData } from "@/context/editor"
 import { MonacoEditor } from "@/components/monaco-editor"
 import { navMark, navParams } from "@/utils/perf"
@@ -76,10 +77,11 @@ export default function Page() {
   const sync = useSync()
   const terminal = useTerminal()
   const dialog = useDialog()
-  const codeComponent = useCodeComponent()
+  const fileComponent = useFileComponent()
   const command = useCommand()
   const language = useLanguage()
   const platform = usePlatform()
+  const settings = useSettings()
   const editorCtx = useEditor()
   const params = useParams()
   const navigate = useNavigate()
@@ -576,7 +578,7 @@ export default function Page() {
           return
         }
 
-        addSelectionToContext(path, selectionFromLines(range))
+        addSelectionToContext(path, selectionFromLines(range as SelectedLineRange))
       },
     },
     {
@@ -1526,7 +1528,7 @@ export default function Page() {
           if (!path) return []
           return [[path, file.selectedLines(path) ?? null] as const]
         }),
-    )
+    ) as Record<string, SelectedLineRange | null>
   })
 
   onCleanup(() => {
@@ -1796,11 +1798,10 @@ export default function Page() {
                                   <SessionTurn
                                     sessionID={params.id!}
                                     messageID={message.id}
-                                    lastUserMessageID={lastUserMessage()?.id}
-                                    stepsExpanded={store.expanded[message.id] ?? false}
-                                    onStepsExpandedToggle={() =>
-                                      setStore("expanded", message.id, (open: boolean | undefined) => !open)
-                                    }
+                                    messages={messages()}
+                                    showReasoningSummaries={settings.general.showReasoningSummaries()}
+                                    shellToolDefaultOpen={settings.general.shellToolPartsExpanded()}
+                                    editToolDefaultOpen={settings.general.editToolPartsExpanded()}
                                     classes={{
                                       root: "min-w-0 w-full relative",
                                       content: "flex flex-col justify-between !overflow-visible",
@@ -1818,23 +1819,7 @@ export default function Page() {
                 </Show>
               </Match>
               <Match when={true}>
-                <NewSessionView
-                  worktree={newSessionWorktree()}
-                  onWorktreeChange={(value) => {
-                    if (value === "create") {
-                      setStore("newSessionWorktree", value)
-                      return
-                    }
-
-                    setStore("newSessionWorktree", "main")
-
-                    const target = value === "main" ? sync.project?.worktree : value
-                    if (!target) return
-                    if (target === sync.data.path.directory) return
-                    layout.projects.open(target)
-                    navigate(`/${base64Encode(target)}/session`)
-                  }}
-                />
+                <NewSessionView worktree={newSessionWorktree()} />
               </Match>
             </Switch>
           </div>
@@ -2069,12 +2054,7 @@ export default function Page() {
                         <Tabs.Content value="context" class="flex flex-col h-full overflow-hidden contain-strict">
                           <Show when={activeTab() === "context"}>
                             <div class="relative pt-2 flex-1 min-h-0 overflow-hidden">
-                              <SessionContextTab
-                                messages={messages}
-                                visibleUserMessages={visibleUserMessages}
-                                view={view}
-                                info={info}
-                              />
+                              <SessionContextTab />
                             </div>
                           </Show>
                         </Tabs.Content>
@@ -2289,7 +2269,7 @@ export default function Page() {
                               class={`relative overflow-hidden ${wrapperClass}`}
                             >
                               <Dynamic
-                                component={codeComponent}
+                                component={fileComponent}
                                 file={{
                                   name: path() ?? "",
                                   contents: source,
@@ -2665,7 +2645,6 @@ export default function Page() {
                               path=""
                               allowed={diffFiles()}
                               draggable={false}
-                              tooltip={false}
                               onFileClick={(node) => focusReviewDiff(node.path)}
                             />
                           </Show>
@@ -2681,7 +2660,6 @@ export default function Page() {
                       <FileTree
                         path=""
                         modified={diffFiles()}
-                        tooltip={false}
                         onFileClick={(node) => openTab(file.tab(node.path))}
                       />
                     </Tabs.Content>
